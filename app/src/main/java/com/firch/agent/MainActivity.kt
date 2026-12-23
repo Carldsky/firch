@@ -242,7 +242,7 @@ class MainActivity : Activity() {
                     nick.isEmpty() -> toast("Nama panggilan masih kosong")
                     contact == null -> toast("Kontak \"${nameField.text}\" tidak ditemukan")
                     else -> {
-                        contacts.setNickname(nick, contact.name)
+                        contacts.setNickname(nick, contact)
                         toast("\"$nick\" sekarang berarti ${contact.name}")
                     }
                 }

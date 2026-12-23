@@ -37,18 +37,35 @@ class Contacts(private val context: Context) {
 
     // ---- Nama panggilan ----
 
-    /** nama panggilan → nama kontak persis seperti di daftar kontak. */
-    fun nicknames(): Map<String, String> {
+    /** Nama panggilan menempel ke ID kontak, jadi tetap jalan walau nama kontaknya diganti. */
+    private data class Link(val id: Long, val name: String)
+
+    private fun links(): Map<String, Link> {
         val json = JSONObject(prefs.getString(KEY_NICKNAMES, "{}") ?: "{}")
-        return json.keys().asSequence().associateWith { json.getString(it) }
+        return json.keys().asSequence().associateWith { key ->
+            val v = json.get(key)
+            if (v is JSONObject) Link(v.optLong("id", -1), v.optString("name")) else Link(-1, v.toString())
+        }
     }
 
-    fun setNickname(nickname: String, contactName: String) = saveNicknames(nicknames() + (normalize(nickname) to contactName))
+    private fun resolve(link: Link, contacts: List<Contact>): Contact? =
+        contacts.firstOrNull { it.id == link.id } ?: contacts.firstOrNull { it.name == link.name }
 
-    fun removeNickname(nickname: String) = saveNicknames(nicknames() - nickname)
+    /** nama panggilan → nama kontak saat ini (atau keterangan jika kontaknya sudah tidak ada). */
+    fun nicknames(): Map<String, String> {
+        val contacts = all()
+        return links().mapValues { (_, link) -> resolve(link, contacts)?.name ?: "${link.name} (kontak tidak ditemukan)" }
+    }
 
-    private fun saveNicknames(map: Map<String, String>) {
-        prefs.edit().putString(KEY_NICKNAMES, JSONObject(map).toString()).apply()
+    fun setNickname(nickname: String, contact: Contact) =
+        saveNicknames(links() + (normalize(nickname) to Link(contact.id, contact.name)))
+
+    fun removeNickname(nickname: String) = saveNicknames(links() - nickname)
+
+    private fun saveNicknames(map: Map<String, Link>) {
+        val json = JSONObject()
+        map.forEach { (nick, link) -> json.put(nick, JSONObject().put("id", link.id).put("name", link.name)) }
+        prefs.edit().putString(KEY_NICKNAMES, json.toString()).apply()
     }
 
     // ---- Pencarian ----
@@ -59,12 +76,13 @@ class Contacts(private val context: Context) {
         if (target.isEmpty()) return null
         val contacts = all()
 
-        val nick = nicknames().entries
+        val nick = links().entries
             .map { it to score(it.key, target) }
             .filter { (_, s) -> s <= tolerance(target) }
             .minByOrNull { (_, s) -> s }?.first
         if (nick != null) {
-            contacts.firstOrNull { it.name == nick.value }?.let { return it }
+            resolve(nick.value, contacts)?.let { return it }
+            FirchBus.log("Nama panggilan \"${nick.key}\": kontaknya tidak ditemukan, atur ulang di Firch")
         }
         return bestMatch(contacts, target)
     }
