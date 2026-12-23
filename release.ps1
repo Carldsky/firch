@@ -50,7 +50,7 @@ Copy-Item "app\build\outputs\apk\release\app-release.apk" "Firch.apk" -Force
 # Simpan kode ke GitHub, lalu buat rilis.
 git add -A
 git commit -m "Firch $name" | Out-Null
-git push
+git push -u origin HEAD
 if ($LASTEXITCODE -ne 0) { throw "git push gagal." }
 
 if (-not $Notes) { $Notes = "Firch versi $name" }

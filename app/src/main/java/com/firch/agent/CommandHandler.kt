@@ -52,11 +52,36 @@ class CommandHandler(private val context: Context) {
             has("volume", "suara") && volumeDirection(words) != 0 -> volume(volumeDirection(words) > 0)
             has("youtube") -> youtube(text)
             has("telepon", "telpon", "call", "panggil") && Regex("\\d{5,}").containsMatchIn(text.replace(" ", "")) -> dial(text)
-            words.first() in setOf("buka", "open", "jalankan", "launch", "bukain") -> openApp(words.drop(1).joinToString(" "))
+            // Kata "buka/open" boleh di mana saja: "yo open my google bro".
+            words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))
             words.first() in setOf("cari", "search", "google", "carikan") -> webSearch(words.drop(1).joinToString(" "))
-            else -> null
+            // Kata "buka" kadang tidak tertangkap ("my whatsapp"): buka jika namanya jelas cocok.
+            else -> findApp(text, strict = true)?.let { launch(it) }
         }
     }
+
+    private val openVerbs = setOf("buka", "bukain", "bukakan", "open", "jalankan", "launch")
+
+    /** Kata pengisi yang bukan bagian dari nama aplikasi. */
+    private val fillers = setOf(
+        "my", "the", "a", "app", "application", "please", "yo", "bro", "sir", "firch", "for", "me", "up",
+        "aplikasi", "apk", "dong", "tolong", "coba", "ya", "deh", "sih", "kan", "saya", "aku", "gue", "gw", "bang", "kak"
+    )
+
+    /** Singkatan yang umum diucapkan → kemungkinan nama aplikasinya. */
+    private val aliases = mapOf(
+        "wa" to listOf("whatsapp"), "whatsapp" to listOf("whatsapp"), "watsap" to listOf("whatsapp"),
+        "ig" to listOf("instagram"), "insta" to listOf("instagram"),
+        "yt" to listOf("youtube"), "fb" to listOf("facebook"), "tele" to listOf("telegram"),
+        "gmail" to listOf("gmail"), "email" to listOf("gmail"),
+        "maps" to listOf("maps", "peta"), "gmaps" to listOf("maps", "peta"), "peta" to listOf("maps", "peta"),
+        "playstore" to listOf("play store"), "kamera" to listOf("kamera", "camera"), "camera" to listOf("camera", "kamera"),
+        "galeri" to listOf("galeri", "gallery", "foto", "photos"), "gallery" to listOf("gallery", "galeri", "photos"),
+        "setting" to listOf("setelan", "settings", "pengaturan"), "settings" to listOf("settings", "setelan", "pengaturan"),
+        "pengaturan" to listOf("pengaturan", "setelan", "settings"), "setelan" to listOf("setelan", "pengaturan", "settings"),
+        "kalkulator" to listOf("kalkulator", "calculator"), "calculator" to listOf("calculator", "kalkulator"),
+        "chrome" to listOf("chrome"), "browser" to listOf("chrome", "browser")
+    )
 
     // ---- Perintah ----
 
@@ -143,20 +168,43 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun openApp(name: String): Reply {
-        val wanted = name.trim()
-        if (wanted.isEmpty()) return Reply("Which app should I open, sir?")
+        if (cleanAppName(name).isEmpty()) return Reply("Which app should I open, sir?")
+        val app = findApp(name, strict = false)
+            ?: return Reply("I couldn't find an app called ${cleanAppName(name)}, sir.")
+        return launch(app)
+    }
+
+    private fun launch(app: Pair<String, String>): Reply {
+        val intent = context.packageManager.getLaunchIntentForPackage(app.second)
+            ?: return Reply("I couldn't open ${app.first}, sir.")
+        return if (start(intent)) Reply("Opening ${app.first}.") else Reply("I couldn't open ${app.first}, sir.")
+    }
+
+    private fun cleanAppName(name: String): String =
+        name.split(" ").filter { it.isNotEmpty() && it !in fillers }.joinToString(" ")
+
+    /**
+     * Mencari aplikasi terpasang (label, package) yang paling cocok dengan [name].
+     * strict = true hanya menerima kecocokan yang sangat jelas (dipakai jika kata "buka" tidak terdengar).
+     */
+    private fun findApp(name: String, strict: Boolean): Pair<String, String>? {
+        val wanted = cleanAppName(name)
+        if (wanted.isEmpty() || (strict && wanted.split(" ").size > 2)) return null
         val pm = context.packageManager
         val apps = pm.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
         ).map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
 
-        val target = wanted.replace(" ", "")
-        val best = apps.minByOrNull { (label, _) -> score(label.lowercase().replace(" ", ""), target) }
-            ?.takeIf { (label, _) -> score(label.lowercase().replace(" ", ""), target) <= 2 }
-            ?: return Reply("I couldn't find an app called $wanted, sir.")
-
-        val intent = pm.getLaunchIntentForPackage(best.second) ?: return Reply("I couldn't open ${best.first}, sir.")
-        return if (start(intent)) Reply("Opening ${best.first}.") else Reply("I couldn't open ${best.first}, sir.")
+        val candidates = (aliases[wanted.replace(" ", "")] ?: emptyList()) + wanted
+        for (candidate in candidates) {
+            val target = candidate.replace(" ", "")
+            if (strict && target.length < 4) continue
+            val limit = if (strict) 1 else 2
+            val best = apps.minByOrNull { (label, _) -> score(label.lowercase().replace(" ", ""), target) }
+                ?.takeIf { (label, _) -> score(label.lowercase().replace(" ", ""), target) <= limit }
+            if (best != null) return best
+        }
+        return null
     }
 
     /** 0 = sama persis, 1 = salah satu memuat yang lain, selebihnya jarak edit + 1. */
