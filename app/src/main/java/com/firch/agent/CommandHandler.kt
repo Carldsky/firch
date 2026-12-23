@@ -13,6 +13,8 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.PowerManager
+import android.provider.MediaStore
+import android.view.KeyEvent
 import android.provider.AlarmClock
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -87,10 +89,21 @@ class CommandHandler(private val context: Context) {
                 val up = volumeDirection(words) > 0
                 ask(if (up) "Turn the volume up?" else "Turn the volume down?") { volume(up) }
             }
+            // "putar lagu tulus di spotify", "play shape of you" (bukan "putar video kucing di youtube")
+            words.first() in playVerbs && !(has("youtube") && !has("music", "musik")) -> playMusic(text)
             has("youtube") -> youtube(text)
             // "telpon ayang di wa", "call my babe from whatsapp", "vc ayang", "telepon 0812…"
             // "text to sayang i love you", "kirim pesan ke sayang aku kangen"
             words.first() in messageStarts -> sendMessage(words)
+            // Kontrol musik yang sedang diputar.
+            has("pause", "jeda", "stop music", "stop musik", "hentikan musik", "hentikan lagu", "matikan musik", "matikan lagu") ->
+                ask("Pause the music?") { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Paused.") }
+            has("next", "skip", "selanjutnya", "berikutnya", "ganti lagu") ->
+                ask("Next song?") { mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, "Next song.") }
+            has("previous", "sebelumnya", "lagu tadi") ->
+                ask("Previous song?") { mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, "Previous song.") }
+            has("resume", "lanjutkan musik", "lanjutkan lagu") ->
+                ask("Resume the music?") { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Resuming.") }
             words.any { it in callVerbs } && words.first() !in openVerbs -> call(words)
             // Kata "buka/open" boleh di mana saja: "yo open my google bro".
             words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))
@@ -199,6 +212,62 @@ class CommandHandler(private val context: Context) {
         return ask("Search YouTube for $query?") {
             if (start(app) || start(web)) Reply("Searching YouTube for $query.") else Reply("I couldn't open YouTube, sir.")
         }
+    }
+
+    // ---- Musik ----
+
+    private val playVerbs = setOf("putar", "putarkan", "puter", "puterin", "play", "setel", "setelin", "mainkan", "nyetel")
+    private val songWords = setOf("lagu", "song", "music", "musik", "the", "a", "dong", "tolong", "coba", "aku", "saya", "me")
+    private val trailingWords = setOf("di", "on", "pakai", "pake", "lewat", "via", "in", "with", "using", "dong", "ya", "app", "aplikasi")
+
+    private data class MusicApp(val name: String, val pkg: String)
+
+    /** Kata yang diucapkan → aplikasi musik. Urutan = pilihan otomatis jika tidak disebut. */
+    private val musicApps = linkedMapOf(
+        "spotify" to MusicApp("Spotify", "com.spotify.music"),
+        "youtube music" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
+        "yt music" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
+        "joox" to MusicApp("JOOX", "com.tencent.ibg.joox"),
+        "resso" to MusicApp("Resso", "com.moonvideo.android.resso"),
+        "apple music" to MusicApp("Apple Music", "com.apple.android.music"),
+        "deezer" to MusicApp("Deezer", "deezer.android.app"),
+        "soundcloud" to MusicApp("SoundCloud", "com.soundcloud.android")
+    )
+
+    private fun installed(pkg: String) = context.packageManager.getLaunchIntentForPackage(pkg) != null
+
+    private fun playMusic(text: String): Reply {
+        val named = musicApps.entries.firstOrNull { text.contains(it.key) }
+        val query = (named?.let { text.replace(it.key, " ") } ?: text)
+            .split(" ").filter { it.isNotEmpty() }
+            .dropWhile { it in playVerbs || it in songWords }
+            .dropLastWhile { it in trailingWords }
+            .joinToString(" ")
+        if (query.isEmpty()) return ask("Resume the music?") { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Resuming.") }
+
+        val app = when {
+            named != null && installed(named.value.pkg) -> named.value
+            named != null -> return Reply("${named.value.name} is not installed, sir.")
+            else -> musicApps.values.distinct().firstOrNull { installed(it.pkg) }
+        }
+        val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+            .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
+            .putExtra(SearchManager.QUERY, query)
+        if (app != null) intent.setPackage(app.pkg)
+        else if (context.packageManager.resolveActivity(intent, 0) == null) return youtube("putar $query di youtube")
+
+        val where = app?.let { " on ${it.name}" } ?: ""
+        return ask("Play $query$where?") {
+            if (start(intent)) Reply("Playing $query$where.") else Reply("I couldn't play music, sir.")
+        }
+    }
+
+    /** Tombol media (pause, next, …) ke aplikasi musik yang sedang aktif; jalan juga saat HP terkunci. */
+    private fun mediaKey(code: Int, done: String): Reply {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        return Reply(done)
     }
 
     private fun webSearch(query: String): Reply {
