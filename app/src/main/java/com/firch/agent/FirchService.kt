@@ -28,6 +28,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     companion object {
         const val ACTION_STOP = "com.firch.agent.STOP"
+        const val ACTION_SAY = "com.firch.agent.SAY"
+        const val EXTRA_TEXT = "text"
         private const val CHANNEL_ID = "firch"
         private const val NOTIFICATION_ID = 1
         private const val LANGUAGE = "id-ID"
@@ -68,6 +70,14 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) stopSelf()
+        // Kalimat dari layar sidik jari, mis. "Opening WhatsApp." setelah HP dibuka.
+        if (intent?.action == ACTION_SAY && mode != Mode.IDLE) {
+            val text = intent.getStringExtra(EXTRA_TEXT)
+            if (!text.isNullOrBlank()) {
+                pendingAfterSpeech.clear()
+                say(text) { listen(Mode.WAKE) }
+            }
+        }
         // Tidak dihidupkan ulang otomatis: Android melarang mikrofon dibuka dari latar belakang.
         return START_NOT_STICKY
     }
@@ -244,6 +254,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         }
         FirchBus.log("Perintah: ${texts.first()}")
         val reply = commands.execute(texts)
+        // HP terkunci: nyalakan layar dan minta sidik jari, aplikasinya dibuka setelah itu.
+        reply.afterUnlock?.let { UnlockActivity.launch(this, it, reply.speechAfterUnlock) }
         say(reply.speech) { if (reply.stop) stopSelf() else listen(Mode.WAKE) }
     }
 

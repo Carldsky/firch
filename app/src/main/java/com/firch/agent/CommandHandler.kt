@@ -1,6 +1,7 @@
 package com.firch.agent
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -11,14 +12,23 @@ import android.hardware.camera2.CameraManager
 import android.media.AudioManager
 import android.net.Uri
 import android.os.BatteryManager
+import android.os.PowerManager
 import android.provider.AlarmClock
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-/** Hasil satu perintah: kalimat jawaban Firch, dan apakah Firch harus berhenti. */
-data class Reply(val speech: String, val stop: Boolean = false)
+/**
+ * Hasil satu perintah: kalimat jawaban Firch, dan apakah Firch harus berhenti.
+ * [afterUnlock] diisi jika HP terkunci: aplikasi baru dibuka setelah sidik jari.
+ */
+data class Reply(
+    val speech: String,
+    val stop: Boolean = false,
+    val afterUnlock: Intent? = null,
+    val speechAfterUnlock: String = ""
+)
 
 /**
  * Menerjemahkan perintah suara (Indonesia atau Inggris) menjadi aksi di HP.
@@ -28,12 +38,18 @@ class CommandHandler(private val context: Context) {
 
     private val contacts = Contacts(context)
 
+    /** Aplikasi yang tertunda karena HP terkunci; dibuka setelah kunci dibuka. */
+    private var deferred: Intent? = null
+
     fun execute(alternatives: List<String>): Reply {
         val texts = alternatives.map { WakeWord.normalize(it) }.filter { it.isNotBlank() }
         if (texts.isEmpty()) return Reply("Sorry sir, I didn't catch that.")
         for (text in texts) {
-            val reply = handle(text)
-            if (reply != null) return reply
+            deferred = null
+            val reply = handle(text) ?: continue
+            val pending = deferred ?: return reply
+            deferred = null
+            return Reply("Please touch the fingerprint sensor, sir.", afterUnlock = pending, speechAfterUnlock = reply.speech)
         }
         return Reply("Sorry sir, I don't know how to do that yet.")
     }
@@ -276,12 +292,28 @@ class CommandHandler(private val context: Context) {
         return dp[b.length]
     }
 
+    /** Telepon biasa dan alarm tetap jalan di layar kunci; yang lain menunggu sidik jari. */
+    private val worksWhenLocked = setOf(Intent.ACTION_CALL, AlarmClock.ACTION_SET_ALARM)
+
     private fun start(intent: Intent): Boolean = try {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (needsUnlock() && intent.action !in worksWhenLocked) {
+            // Hanya ditunda jika memang ada aplikasi yang bisa membukanya.
+            if (context.packageManager.resolveActivity(intent, 0) == null) throw ActivityNotFoundException()
+            deferred = intent
+        } else {
+            context.startActivity(intent)
+        }
         true
     } catch (e: ActivityNotFoundException) {
         false
     } catch (e: SecurityException) {
         false
+    }
+
+    private fun needsUnlock(): Boolean {
+        val km = context.getSystemService(KeyguardManager::class.java)
+        val pm = context.getSystemService(PowerManager::class.java)
+        return km.isKeyguardLocked || !pm.isInteractive
     }
 }
