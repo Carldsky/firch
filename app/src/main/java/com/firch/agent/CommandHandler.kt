@@ -65,7 +65,7 @@ class CommandHandler(private val context: Context) {
             deferred = null
             fn(guess)?.let { return finish(it) }
         }
-        return Reply("Sorry sir, I don't know how to do that yet.", understood = false)
+        return Reply(Talk.dontKnow(), understood = false)
     }
 
     // ---- Ingatan singkat: koreksi perintah sebelumnya ----
@@ -160,7 +160,7 @@ class CommandHandler(private val context: Context) {
                 ask("Shall I go to sleep, sir?") { Reply("Goodbye sir.", stop = true) }
             text in endPhrases -> Reply("Alright, sir. Call me if you need me.", endConversation = true)
             fix != null -> fix
-            has("terima kasih", "makasih", "thanks", "thank you") -> Reply("You're welcome, sir.")
+            has("terima kasih", "makasih", "thanks", "thank you") -> Reply(Talk.thanks())
             has("siapa kamu", "who are you") -> Reply("I am Firch, your personal assistant.")
             chat != null -> Reply(chat)
             has("senter", "flashlight", "flash", "torch") ->

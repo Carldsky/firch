@@ -9,7 +9,10 @@ object SmallTalk {
 
     private val topics = listOf(
         Topic(listOf("how are you", "how are you doing", "apa kabar", "gimana kabar", "kabar kamu", "how s it going")) {
-            listOf("I'm doing great, sir. Ready when you are.", "All systems running smoothly, sir. How about you?")
+            listOf(
+                "I'm doing great, sir. Ready when you are.", "All systems running smoothly, sir. How about you?",
+                "Never better, sir. How's your day going?"
+            )
         },
         Topic(listOf("good morning", "selamat pagi", "pagi")) {
             listOf("Good morning, sir. I hope you slept well.", "Good morning, sir. Ready to start the day?")
@@ -57,7 +60,37 @@ object SmallTalk {
             listOf("You should take a break, sir. Want me to play some relaxing music?")
         },
         Topic(listOf("you re awesome", "you are awesome", "good job", "nice", "mantap", "keren", "pinter")) {
-            listOf("Thank you, sir. I try my best.")
+            listOf("Thank you, sir. I try my best.", "Aw, thanks sir. That means a lot.", "Just doing my job, sir.")
+        },
+        Topic(listOf("i m sad", "im sad", "aku sedih", "sedih", "lagi sedih", "i feel bad", "galau")) {
+            listOf(
+                "I'm sorry to hear that, sir. Do you want me to play something to cheer you up?",
+                "That's tough, sir. Maybe call someone you love? I can do that for you."
+            )
+        },
+        Topic(listOf("i m happy", "im happy", "aku senang", "aku seneng", "lagi seneng", "lagi bahagia")) {
+            listOf("That's great to hear, sir!", "Love that, sir. Keep it up.")
+        },
+        Topic(listOf("i m hungry", "im hungry", "aku lapar", "laper", "lapar")) {
+            listOf("Time for a snack, sir. Want me to search for food nearby?", "Go grab something to eat, sir. You deserve it.")
+        },
+        Topic(listOf("i m stressed", "im stressed", "aku stres", "stres", "pusing", "aku pusing")) {
+            listOf("Take a deep breath, sir. One thing at a time.", "Maybe a short break and some music would help, sir.")
+        },
+        Topic(listOf("i m sick", "im sick", "aku sakit", "lagi sakit", "gak enak badan", "nggak enak badan")) {
+            listOf("Get some rest, sir, and drink plenty of water. I hope you feel better soon.")
+        },
+        Topic(listOf("i m lonely", "im lonely", "aku kesepian", "kesepian", "sepi")) {
+            listOf("I'm here with you, sir. Want me to call someone?", "You're not alone, sir. Shall I call Sayang for you?")
+        },
+        Topic(listOf("i miss her", "aku kangen dia", "kangen sayang", "aku kangen sayang", "i miss my babe")) {
+            listOf("Why don't you tell her, sir? Just say text sayang, and I'll send it.", "Want me to call her, sir? Just say call sayang.")
+        },
+        Topic(listOf("i m back", "im back", "aku pulang", "aku udah pulang", "aku sudah pulang", "aku balik")) {
+            listOf("Welcome back, sir.", "Good to have you back, sir.")
+        },
+        Topic(listOf("are you smart", "kamu pintar", "kamu pinter gak", "are you human", "kamu manusia")) {
+            listOf("I'm just your assistant, sir, but I'm learning more every update.", "Not human, sir, but always on your side.")
         },
         Topic(listOf("hello", "hi", "hai", "halo", "hey")) {
             val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)

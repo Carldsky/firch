@@ -303,7 +303,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             // "Hello Firch, buka YouTube" dalam satu kalimat: langsung kerjakan.
             onCommand(listOf(rest))
         } else {
-            say(Talk.greeting()) { listen(Mode.COMMAND) }
+            say(Talk.greeting(this)) { listen(Mode.COMMAND) }
         }
     }
 
@@ -364,7 +364,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         reply.pending?.let { action ->
             pendingAction = action
             confirmRetries = 0
-            say(reply.speech) { listen(Mode.CONFIRM) }
+            say(Talk.askLead() + reply.speech) { listen(Mode.CONFIRM) }
             return
         }
         // HP terkunci: nyalakan layar dan minta sidik jari, aplikasinya dibuka setelah itu.
