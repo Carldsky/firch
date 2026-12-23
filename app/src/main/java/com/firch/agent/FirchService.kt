@@ -5,6 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.telecom.TelecomManager
+import android.telephony.TelephonyManager
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
@@ -36,6 +42,11 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_INDO = "indo"
         const val ACTION_ANNOUNCE = "com.firch.agent.ANNOUNCE"
         const val EXTRA_SENDER = "sender"
+        /** Telepon WA masuk (dari WhatsappListener) dan telepon WA selesai berdering. */
+        const val ACTION_ANNOUNCE_CALL = "com.firch.agent.ANNOUNCE_CALL"
+        const val ACTION_CALL_ENDED = "com.firch.agent.CALL_ENDED"
+        const val EXTRA_WHATSAPP = "whatsapp"
+        const val EXTRA_VIDEO = "video"
         private const val CHANNEL_ID = "firch"
         private const val NOTIFICATION_ID = 1
         private const val LANGUAGE = "id-ID"
@@ -84,6 +95,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         // Dibacakan dengan suara sesuai bahasa pesannya; percakapan balasannya ikut bahasa itu.
         Lang.set(Lang.detect(text) ?: Lang.indo)
         pendingAction = { commands.replyTo(sender) }
+        declineAction = null
         confirmRetries = 0
         continuing = false
         say(Lang.t("New message from $who: $spokenText. Do you want to reply?", "Pesan baru dari $who: $spokenText. Mau dibalas?")) {
@@ -117,6 +129,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             modeListener = l
         }
         Prefs.setWasRunning(this, true)
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerReceiver(phoneReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED))
         if (OfflineWake.enabled(this)) {
             offline = OfflineWake.Listener(this) { heard ->
                 main.post {
@@ -152,6 +166,13 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 say(text, intent.getBooleanExtra(EXTRA_INDO, Lang.indo)) { listen(Mode.WAKE) }
             }
         }
+        if (intent?.action == ACTION_ANNOUNCE_CALL && mode != Mode.IDLE && !callPrompt) {
+            announceCall(
+                intent.getStringExtra(EXTRA_SENDER)?.let { Inbox.spokenName(it) },
+                whatsapp = true, video = intent.getBooleanExtra(EXTRA_VIDEO, false)
+            )
+        }
+        if (intent?.action == ACTION_CALL_ENDED) endCallPrompt()
         // Pesan WhatsApp masuk: dibacakan begitu Firch sedang tidak sibuk bercakap.
         if (intent?.action == ACTION_ANNOUNCE && mode != Mode.IDLE) {
             val sender = intent.getStringExtra(EXTRA_SENDER)
@@ -173,6 +194,9 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         running = false
         // Dimatikan dengan sengaja (bukan HP restart / dihentikan sistem).
         Prefs.setWasRunning(this, false)
+        runCatching { unregisterReceiver(batteryReceiver) }
+        runCatching { unregisterReceiver(phoneReceiver) }
+        endCallPrompt()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (modeListener as? AudioManager.OnModeChangedListener)?.let { audio.removeOnModeChangedListener(it) }
         }
@@ -274,10 +298,139 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     // ---- Suara masuk (pengenalan suara) ----
 
     /** Sedang telepon biasa / telepon WA / HP berdering: Firch tidak boleh mendengarkan atau bicara. */
-    private fun inCall() = audio.mode == AudioManager.MODE_IN_CALL ||
+    private fun inCall() = !callPrompt && audio.mode == AudioManager.MODE_IN_CALL ||
         audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
 
     private var pausedForCall = false
+
+    // ---- Telepon masuk: "Sayang is calling. Answer it?" ----
+
+    /** Dijalankan jika jawabanmu "tidak" (menolak telepon). */
+    private var declineAction: (() -> Unit)? = null
+
+    /** true selama Firch menanyakan telepon yang sedang berdering (boleh mendengarkan walau HP berdering). */
+    private var callPrompt = false
+    private var callAnnounced = false
+    private var savedRing = -1
+
+    private val phoneReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
+                TelephonyManager.EXTRA_STATE_RINGING -> {
+                    @Suppress("DEPRECATION")
+                    val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
+                    if (callAnnounced) return
+                    if (number != null) {
+                        val name = Contacts(this@FirchService).nameForNumber(number)
+                        announceCall(name?.let { Inbox.spokenName(it) } ?: number.toList().joinToString(" "), whatsapp = false, video = false)
+                    } else {
+                        // Nomor biasanya menyusul di siaran kedua; kalau tidak ada, umumkan tanpa nama.
+                        main.postDelayed({ if (!callAnnounced && phoneRinging()) announceCall(null, false, false) }, 1500)
+                    }
+                }
+                else -> {
+                    callAnnounced = false
+                    endCallPrompt()
+                }
+            }
+        }
+    }
+
+    private fun phoneRinging() =
+        getSystemService(TelephonyManager::class.java)?.let { runCatching { it.callState == TelephonyManager.CALL_STATE_RINGING }.getOrNull() } ?: false
+
+    private fun announceCall(who: String?, whatsapp: Boolean, video: Boolean) {
+        if (mode == Mode.IDLE || Prefs.isQuiet(this) || FindPhone.active) return
+        callAnnounced = true
+        callPrompt = true
+        // Pelankan nada dering supaya pertanyaan Firch dan jawabanmu terdengar.
+        runCatching {
+            savedRing = audio.getStreamVolume(AudioManager.STREAM_RING)
+            audio.setStreamVolume(AudioManager.STREAM_RING, minOf(savedRing, 1), 0)
+        }
+        main.removeCallbacksAndMessages(null)
+        pendingAfterSpeech.clear()
+        recognizer?.cancel()
+        offline?.stop()
+        followUp = null
+        continuing = false
+        confirmRetries = 0
+        val telecom = getSystemService(TelecomManager::class.java)
+        pendingAction = {
+            val ok = if (whatsapp) WhatsappListener.answerCall() else runCatching {
+                @Suppress("DEPRECATION", "MissingPermission")
+                telecom.acceptRingingCall()
+                true
+            }.getOrDefault(false)
+            endCallPrompt()
+            Reply(if (ok) "" else "I couldn't answer it, sir. Please answer on the screen.")
+        }
+        declineAction = {
+            if (whatsapp) WhatsappListener.declineCall()
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) runCatching {
+                @Suppress("DEPRECATION", "MissingPermission")
+                telecom.endCall()
+            }
+            endCallPrompt()
+        }
+        val caller = who ?: "Someone"
+        val how = if (whatsapp) (if (video) " on WhatsApp video" else " on WhatsApp") else ""
+        FirchBus.log("Telepon masuk dari $caller" + if (whatsapp) " (WA)" else "")
+        say("$caller is calling$how. Answer it?") { listen(Mode.CONFIRM) }
+    }
+
+    /** Telepon diangkat/ditolak/berhenti berdering: kembalikan nada dering, batalkan pertanyaannya. */
+    private fun endCallPrompt() {
+        if (!callPrompt) return
+        callPrompt = false
+        if (savedRing >= 0) runCatching { audio.setStreamVolume(AudioManager.STREAM_RING, savedRing, 0) }
+        savedRing = -1
+        // Masih menunggu jawaban (telepon diangkat di layar / penelepon menutup): batalkan pertanyaannya.
+        if (pendingAction != null && declineAction != null) {
+            pendingAction = null
+            declineAction = null
+            if (mode == Mode.CONFIRM) {
+                recognizer?.cancel()
+                listen(Mode.WAKE)
+            }
+        }
+    }
+
+    // ---- Peringatan baterai ----
+
+    private var fullSaid = false
+    private var lowSaid = 100
+
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / scale
+            if (level < 0) return
+            val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+            if (plugged) {
+                lowSaid = 100
+                if (level >= 100 && !fullSaid) notice("Battery is full, sir. You can unplug the charger.") { fullSaid = true }
+            } else {
+                fullSaid = false
+                val threshold = when {
+                    level <= 5 -> 5
+                    level <= 15 -> 15
+                    else -> 100
+                }
+                if (threshold < lowSaid) {
+                    notice("Heads up, sir. Battery is at $level percent. Please charge your phone.") { lowSaid = threshold }
+                }
+            }
+        }
+    }
+
+    /** Info otomatis: hanya saat Firch sedang santai menunggu, tidak telepon, dan tidak mode jangan ganggu. */
+    private fun notice(text: String, onSaid: () -> Unit) {
+        if (mode != Mode.WAKE || inCall() || Prefs.isQuiet(this) || FindPhone.active) return
+        onSaid()
+        recognizer?.cancel()
+        say(text) { listen(Mode.WAKE) }
+    }
 
     /** Deteksi "Hello Firch" offline (jika dinyalakan di pengaturan); null = pakai Google. */
     private var offline: OfflineWake.Listener? = null
@@ -523,7 +676,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         if (texts.isNotEmpty()) FirchBus.log("Jawaban: ${texts.first()}")
         val answer = texts.firstNotNullOfOrNull { YesNo.parse(it) }
         // "Bukan, instagram" / "no, I mean mama": batalkan dan kerjakan koreksinya.
-        if (answer == false && texts.first().trim().split(" ").size >= 2) {
+        if (answer == false && !callPrompt && texts.first().trim().split(" ").size >= 2) {
             val fixed = commands.execute(texts)
             if (fixed.understood) {
                 pendingAction = null
@@ -534,18 +687,38 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         when (answer) {
             true -> {
                 pendingAction = null
+                declineAction = null
                 // Seperti asisten sungguhan: "Sure. Opening WhatsApp."
                 val done = commands.confirm(action)
+                // Telepon diangkat: jangan bicara ke dalam panggilan.
+                if (done.speech.isBlank() && done.followUp == null && done.pending == null) {
+                    listen(Mode.WAKE)
+                    return
+                }
                 respond(if (done.followUp == null && done.pending == null) done.copy(speech = Talk.ack() + done.speech) else done)
             }
             false -> {
                 pendingAction = null
+                val decline = declineAction
+                declineAction = null
+                if (decline != null) {
+                    decline()
+                    say("Declined.") { listen(Mode.WAKE) }
+                    return
+                }
                 say(Talk.cancelled()) { continueConversation() }
             }
             null -> if (confirmRetries++ < 1) {
                 say(Talk.yesOrNo()) { listen(Mode.CONFIRM) }
             } else {
                 pendingAction = null
+                if (declineAction != null) {
+                    // Tidak jelas saat telepon berdering: biarkan berdering, kamu bisa angkat sendiri.
+                    declineAction = null
+                    endCallPrompt()
+                    listen(Mode.WAKE)
+                    return
+                }
                 say(Talk.wontDoIt()) { listen(Mode.WAKE) }
             }
         }

@@ -26,6 +26,10 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- "Sayang is calling. Answer it?": tahu ada telepon, siapa penelepon, lalu angkat/tolak dengan suara. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
     <queries>
         <intent>
@@ -75,6 +79,22 @@
             android:exported="false"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:label="Nama panggilan" />
+
+        <activity
+            android:name=".RoutinesActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <!-- "Firch, di mana kamu?": tombol berhenti di atas layar kunci. -->
+        <activity
+            android:name=".FindPhoneActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
 
         <!-- Layar sidik jari di atas layar kunci. -->
         <activity

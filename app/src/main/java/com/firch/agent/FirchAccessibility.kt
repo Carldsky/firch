@@ -27,6 +27,13 @@ class FirchAccessibility : AccessibilityService() {
         @Volatile
         private var target = Target.VOICE_CALL
 
+        /** Layanan yang sedang berjalan, untuk perintah sistem ("kunci HP", "screenshot"). */
+        @Volatile
+        private var instance: FirchAccessibility? = null
+
+        /** Menjalankan aksi sistem (GLOBAL_ACTION_…); false jika layanan belum aktif. */
+        fun global(action: Int): Boolean = instance?.performGlobalAction(action) ?: false
+
         /** Dipanggil tepat sebelum Firch membuka WhatsApp untuk menelepon atau mengirim pesan. */
         fun arm(target: Target) {
             this.target = target
@@ -73,6 +80,21 @@ class FirchAccessibility : AccessibilityService() {
             }
         }
         return null
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        instance = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        instance = null
+        super.onDestroy()
     }
 
     override fun onInterrupt() {}

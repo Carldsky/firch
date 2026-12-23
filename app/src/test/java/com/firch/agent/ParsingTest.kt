@@ -94,6 +94,21 @@ class ParsingTest {
         assertFalse(isInboxQuestion("kirim pesan ke sayang".split(" "), "kirim pesan ke sayang"))
     }
 
+    @Test fun answeringCalls() {
+        assertEquals(true, YesNo.parse("angkat"))
+        assertEquals(true, YesNo.parse("answer it"))
+        assertEquals(false, YesNo.parse("tolak"))
+        assertEquals(false, YesNo.parse("jangan angkat"))
+    }
+
+    @Test fun systemCommandsNeedTheWholeSentence() {
+        assertNotNull(systemCommand("kunci hp"))
+        assertNotNull(systemCommand("screenshot"))
+        assertNotNull(systemCommand("kembali"))
+        assertNull(systemCommand("i m back"))
+        assertNull(systemCommand("buka notifikasi wa"))
+    }
+
     @Test fun contactNamesIgnoreEmoji() {
         assertEquals("sayang", Contacts.normalize("Sayang❤️"))
     }

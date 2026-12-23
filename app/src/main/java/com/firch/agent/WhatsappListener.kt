@@ -49,6 +49,17 @@ class WhatsappListener : NotificationListenerService() {
                 .putStringSet(KEY_SELECTED, ids.map { it.toString() }.toSet()).apply()
         }
 
+        // Tombol "Answer"/"Decline" di notifikasi telepon WhatsApp yang sedang berdering.
+        @Volatile private var answerAction: android.app.PendingIntent? = null
+        @Volatile private var declineAction: android.app.PendingIntent? = null
+        @Volatile private var callKey: String? = null
+
+        private val answerTitles = Regex("answer|jawab|terima|angkat|accept", RegexOption.IGNORE_CASE)
+        private val declineTitles = Regex("decline|tolak|reject|abaikan|ignore|dismiss", RegexOption.IGNORE_CASE)
+
+        fun answerCall(): Boolean = runCatching { answerAction!!.send(); true }.getOrDefault(false)
+        fun declineCall(): Boolean = runCatching { declineAction!!.send(); true }.getOrDefault(false)
+
         fun isEnabled(context: Context): Boolean {
             val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
             return enabled.split(':').any { entry ->
@@ -60,6 +71,10 @@ class WhatsappListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName != "com.whatsapp") return
+        if (sbn.notification.category == Notification.CATEGORY_CALL) {
+            onWhatsappCall(sbn)
+            return
+        }
         val mode = mode(this)
         if (mode == Mode.OFF) return
         val n = sbn.notification
@@ -95,6 +110,33 @@ class WhatsappListener : NotificationListenerService() {
                 .putExtra(FirchService.EXTRA_SENDER, sender)
                 .putExtra(FirchService.EXTRA_TEXT, text)
         )
+    }
+
+    /** Telepon WA masuk: minta Firch bertanya "Sayang is calling on WhatsApp. Answer it?". */
+    private fun onWhatsappCall(sbn: StatusBarNotification) {
+        val actions = sbn.notification.actions ?: return
+        val answer = actions.firstOrNull { answerTitles.containsMatchIn(it.title ?: "") } ?: return // bukan telepon masuk
+        if (callKey == sbn.key) return
+        callKey = sbn.key
+        answerAction = answer.actionIntent
+        declineAction = actions.firstOrNull { declineTitles.containsMatchIn(it.title ?: "") }?.actionIntent
+        val caller = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val video = sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.contains("video", true) == true
+        if (!FirchService.running || Prefs.isQuiet(this)) return
+        startService(
+            Intent(this, FirchService::class.java).setAction(FirchService.ACTION_ANNOUNCE_CALL)
+                .putExtra(FirchService.EXTRA_SENDER, caller.ifEmpty { "Someone" })
+                .putExtra(FirchService.EXTRA_WHATSAPP, true)
+                .putExtra(FirchService.EXTRA_VIDEO, video)
+        )
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (sbn.key != callKey) return
+        callKey = null
+        answerAction = null
+        declineAction = null
+        if (FirchService.running) startService(Intent(this, FirchService::class.java).setAction(FirchService.ACTION_CALL_ENDED))
     }
 
     /** Pesan terakhir di notifikasi (gaya percakapan WhatsApp), atau teks biasanya. */

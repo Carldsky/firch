@@ -282,6 +282,9 @@ class MainActivity : Activity() {
         addView(row("💞", "Nama panggilan kontak", "\"babe\" → Sayang, \"mama\" → Ibu, …") {
             startActivity(Intent(this@MainActivity, NicknamesActivity::class.java))
         }.view)
+        addView(row("⚡", "Rutinitas", "Satu kalimat, banyak aksi: \"mode tidur\", \"aku berangkat\", …") {
+            startActivity(Intent(this@MainActivity, RoutinesActivity::class.java))
+        }.view)
         announceRow = row("🔔", "Pesan WA yang dibacakan", "", trailing = "Ganti") { chooseAnnounceMode() }
         addView(announceRow.view)
         quietRow = row("🌙", "Jangan ganggu", "", trailing = "") {
@@ -311,6 +314,10 @@ class MainActivity : Activity() {
             "Ingatkan aku minum obat jam 8",
             "Ingetin aku angkat jemuran 30 menit lagi",
             "Jangan ganggu sejam",
+            "Mode tidur (rutinitas)",
+            "Firch, di mana kamu?",
+            "Kunci HP / screenshot",
+            "Ada pesan dari sayang?",
             "Alarm jam 6 pagi",
             "Remind me to call mom in 10 minutes",
             "What time is it?"
@@ -728,7 +735,8 @@ class MainActivity : Activity() {
 
     private fun requestBasicPermissions() {
         val wanted = mutableListOf(
-            Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE
+            Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG, Manifest.permission.ANSWER_PHONE_CALLS
         )
         if (Build.VERSION.SDK_INT >= 33) wanted += Manifest.permission.POST_NOTIFICATIONS
         val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }

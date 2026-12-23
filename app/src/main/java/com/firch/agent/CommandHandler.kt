@@ -164,7 +164,15 @@ class CommandHandler(internal val context: Context) {
         val fix = if (text in endPhrases) null else correction(text)
         fun has(vararg keys: String) = keys.any { k -> if (k.contains(" ")) text.contains(k) else k in words }
 
+        val routine = Routines.match(context, text)
+        val system = systemCommand(text)
         return when {
+            // Rutinitas buatanmu ("mode tidur") didahulukan, supaya namanya bebas dipilih.
+            routine != null -> routine(routine)
+            // "kunci hp", "screenshot", "kembali", "home"
+            system != null -> runSystem(system)
+            // "Firch, di mana kamu?" / "find my phone": HP berbunyi keras dan senter berkedip.
+            has(*findPhoneKeys) || text in setOf("di mana", "dimana") -> findPhone()
             // "ingatkan aku minum obat jam 8", "remind me to call mom in 10 minutes", "pengingat apa saja?"
             words.any { it in remindWords } -> reminder(text)
             // "jangan ganggu sejam", "don't disturb me until 5", "boleh ganggu lagi"
@@ -210,6 +218,17 @@ class CommandHandler(internal val context: Context) {
             // Kata "buka" kadang tidak tertangkap ("my whatsapp"): buka jika namanya jelas cocok.
             else -> findApp(text, strict = true)?.let { app -> ask(t("Open ${app.first}?", "Buka ${app.first}?")) { launch(app) } }
         }
+    }
+
+    private val findPhoneKeys = arrayOf(
+        "di mana kamu", "dimana kamu", "kamu di mana", "kamu dimana", "where are you", "find my phone", "cari hp",
+        "cari hpku", "hp ku di mana", "hpku dimana", "hp aku dimana", "where is my phone", "where s my phone", "bunyikan hp"
+    )
+
+    private fun findPhone(): Reply {
+        // Mulai berbunyi setelah Firch selesai menjawab.
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ FindPhone.start(context) }, 1200)
+        return Reply(t("I'm right here, sir!", "Aku di sini!"), endConversation = true)
     }
 
     /** Ucapan penutup percakapan (seluruh kalimat). */

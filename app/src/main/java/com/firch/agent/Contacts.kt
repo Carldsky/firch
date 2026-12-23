@@ -224,6 +224,17 @@ class Contacts(private val context: Context) {
             .setPackage("com.whatsapp")
     }
 
+    /** Nama kontak untuk nomor telepon masuk, atau null jika tidak tersimpan. */
+    fun nameForNumber(number: String): String? {
+        if (!hasPermission || number.isBlank()) return null
+        val uri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        return runCatching {
+            context.contentResolver.query(uri, arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
     /** 0831… → 62831… (nomor lokal dianggap nomor Indonesia). */
     private fun internationalNumber(number: String): String {
         val digits = number.filter { it.isDigit() }

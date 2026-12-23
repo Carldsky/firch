@@ -4,12 +4,12 @@ package com.firch.agent
 object YesNo {
     private val no = setOf(
         "tidak", "tdk", "gak", "ga", "gk", "nggak", "ngga", "enggak", "engga", "jangan", "batal", "batalkan",
-        "no", "nope", "nah", "cancel", "stop", "dont", "don", "never", "salah", "bukan"
+        "no", "nope", "nah", "cancel", "stop", "dont", "don", "never", "salah", "bukan", "tolak", "decline", "reject", "abaikan"
     )
     private val yes = setOf(
         "ya", "iya", "iyaa", "yaa", "yes", "yeah", "yep", "yup", "ok", "oke", "okay", "okey", "okei", "boleh", "lanjut",
         "lanjutkan", "betul", "benar", "bener", "sure", "go", "gas", "silakan", "silahkan", "kirim", "send", "do",
-        "yoi", "sip", "siap", "please", "correct", "right", "absolutely", "call", "buka", "open", "jalankan"
+        "yoi", "sip", "siap", "please", "correct", "right", "absolutely", "call", "buka", "open", "jalankan", "angkat", "answer", "terima", "jawab", "pick"
     )
 
     /** true = ya, false = tidak, null = tidak jelas. "Tidak" diperiksa dulu supaya "ya jangan" tidak dianggap ya. */
