@@ -70,4 +70,14 @@ object Prefs {
     fun setQuietUntil(context: Context, until: Long) = prefs(context).edit().putLong(KEY_QUIET_UNTIL, until).apply()
 
     fun isQuiet(context: Context) = System.currentTimeMillis() < quietUntil(context)
+
+    /** Firch menyala saat HP mati/restart → setelah menyala lagi, tawarkan menyalakan Firch. */
+    fun wasRunning(context: Context) = prefs(context).getBoolean("was_running", false)
+
+    fun setWasRunning(context: Context, value: Boolean) = prefs(context).edit().putBoolean("was_running", value).apply()
+
+    /** Pengguna sudah membuka setelan Auto-start (tidak bisa diperiksa otomatis). */
+    fun autostartDone(context: Context) = prefs(context).getBoolean("autostart_done", false)
+
+    fun setAutostartDone(context: Context) = prefs(context).edit().putBoolean("autostart_done", true).apply()
 }

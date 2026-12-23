@@ -79,6 +79,8 @@ class WhatsappListener : NotificationListenerService() {
 
         if (mode == Mode.NICKNAMES && !isFavorite(sender)) return
         if (mode == Mode.SELECTED && !isSelected(sender)) return
+        // Disimpan dulu: kalau tidak bisa dibacakan sekarang, nanti bisa ditanya "ada pesan dari …?".
+        Inbox.add(this, sender, text)
         if (Prefs.isQuiet(this)) {
             FirchBus.log("Pesan WA dari $sender (mode jangan ganggu, tidak dibacakan)")
             return

@@ -1,0 +1,100 @@
+package com.firch.agent
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Pemahaman kalimat yang tidak butuh HP: panggilan, ya/tidak, basa-basi, obrolan, dan perintah. */
+class ParsingTest {
+
+    // ---- Panggilan "Firch" ----
+
+    @Test fun wakeWithCommand() {
+        assertEquals("buka youtube", WakeWord.detect("Hello Firch, buka YouTube"))
+        assertEquals("", WakeWord.detect("firch"))
+        assertEquals("", WakeWord.detect("hello first"))
+    }
+
+    @Test fun similarWordOnlyAtStartOfFinalResult() {
+        assertEquals("thing", WakeWord.detect("first thing"))
+        assertNull(WakeWord.detect("first thing", final = false))
+        assertNull(WakeWord.detect("this is the first time"))
+        assertNull(WakeWord.detect("good morning"))
+    }
+
+    // ---- Ya / tidak ----
+
+    @Test fun yesNo() {
+        assertEquals(true, YesNo.parse("ya"))
+        assertEquals(true, YesNo.parse("oke kirim"))
+        assertEquals(false, YesNo.parse("ya jangan"))
+        assertEquals(false, YesNo.parse("no"))
+        assertNull(YesNo.parse("hmm"))
+    }
+
+    // ---- Bahasa ----
+
+    @Test fun languageDetection() {
+        assertEquals(true, Lang.detect("buka youtube dong"))
+        assertEquals(false, Lang.detect("open youtube please"))
+        assertNull(Lang.detect("sayang"))
+    }
+
+    @Test fun repliesStayEnglish() {
+        Lang.follow("tolong buka youtube dong")
+        assertFalse(Lang.indo)
+        assertEquals("en", Lang.t("en", "id"))
+    }
+
+    // ---- Basa-basi ----
+
+    @Test fun simplify() {
+        assertEquals("open youtube", Phrases.simplify("can you please open youtube for me"))
+        assertEquals("call sayang", Phrases.simplify("give sayang a call"))
+        assertEquals("nyalakan senter", Phrases.simplify("tolong nyalakan senter dong"))
+        assertEquals("alarm 6", Phrases.simplify("wake me up at 6"))
+    }
+
+    // ---- Obrolan ----
+
+    @Test fun smallTalkDoesNotHijackCommands() {
+        assertNull(SmallTalk.reply("alarm 7 malam"))
+        assertNotNull(SmallTalk.reply("apa kabar"))
+        assertNotNull(SmallTalk.reply("malam"))
+    }
+
+    // ---- Perintah ----
+
+    @Test fun reminderTask() {
+        assertEquals("minum obat", taskOf("ingatkan aku minum obat"))
+        assertEquals("call mom", taskOf("remind me to call mom"))
+        assertEquals("", taskOf("ingatkan aku"))
+    }
+
+    @Test fun volumeAndTorch() {
+        assertEquals(1, volumeDirection(listOf("naikkan", "volume")))
+        assertEquals(-1, volumeDirection(listOf("volume", "down")))
+        assertEquals(0, volumeDirection(listOf("volume")))
+        assertTrue(torchOff(listOf("matikan", "senter")))
+        assertFalse(torchOff(listOf("nyalakan", "senter")))
+    }
+
+    @Test fun appNameMatching() {
+        assertEquals(3, levenshtein("kitten", "sitting"))
+        assertEquals(0, score("whatsapp", "whatsapp"))
+        assertEquals(1, score("whatsappbusiness", "whatsapp"))
+    }
+
+    @Test fun inboxQuestions() {
+        assertTrue(isInboxQuestion("ada pesan dari sayang".split(" "), "ada pesan dari sayang"))
+        assertTrue(isInboxQuestion("read my messages".split(" "), "read my messages"))
+        assertFalse(isInboxQuestion("kirim pesan ke sayang".split(" "), "kirim pesan ke sayang"))
+    }
+
+    @Test fun contactNamesIgnoreEmoji() {
+        assertEquals("sayang", Contacts.normalize("Sayang❤️"))
+    }
+}

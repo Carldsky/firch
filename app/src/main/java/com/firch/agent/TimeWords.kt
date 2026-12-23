@@ -82,7 +82,11 @@ object TimeWords {
             minutes < 1 -> Lang.t("a few seconds", "beberapa detik")
             minutes < 60 -> Lang.t("$minutes minute" + (if (minutes == 1L) "" else "s"), "$minutes menit")
             minutes % 60 == 0L -> (minutes / 60).let { h -> Lang.t("$h hour" + (if (h == 1L) "" else "s"), "$h jam") }
-            else -> Lang.t("${minutes / 60} hours ${minutes % 60} minutes", "${minutes / 60} jam ${minutes % 60} menit")
+            else -> {
+                val h = minutes / 60
+                val m = minutes % 60
+                Lang.t("$h hour" + (if (h == 1L) "" else "s") + " $m minute" + (if (m == 1L) "" else "s"), "$h jam $m menit")
+            }
         }
     }
 

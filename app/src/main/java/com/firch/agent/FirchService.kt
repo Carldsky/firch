@@ -78,6 +78,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     /** "New message from Sayang: … Do you want to reply?" — "ya" membuka balasan. */
     private fun announceNext() {
         val (sender, text) = announcements.removeFirst()
+        Inbox.markRead(this, sender)
         val who = sender.replace(Regex("[^\\p{L}\\p{N} ]"), "").trim().ifEmpty { sender }
         val spokenText = text.replace(Regex("[^\\p{L}\\p{N}\\p{P} ]"), " ").replace(Regex("\\s+"), " ").trim()
         // Dibacakan dengan suara sesuai bahasa pesannya; percakapan balasannya ikut bahasa itu.
@@ -102,6 +103,40 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         commands = CommandHandler(this)
         startInForeground()
         tts = TextToSpeech(this, this)
+        // Langsung berhenti begitu telepon mulai (Android 12+); versi lama tertangkap saat mendengarkan berikutnya.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val l = AudioManager.OnModeChangedListener {
+                if (inCall() && !pausedForCall) {
+                    main.removeCallbacksAndMessages(null)
+                    pendingAfterSpeech.clear()
+                    if (ttsReady) tts.stop()
+                    listen(Mode.WAKE)
+                }
+            }
+            audio.addOnModeChangedListener(mainExecutor, l)
+            modeListener = l
+        }
+        Prefs.setWasRunning(this, true)
+        if (OfflineWake.enabled(this)) {
+            offline = OfflineWake.Listener(this) { heard ->
+                main.post {
+                    if (mode != Mode.WAKE || !running) return@post
+                    offline?.stop()
+                    onWake(heard, "")
+                }
+            }.also { l ->
+                l.load { ok ->
+                    main.post {
+                        if (ok) FirchBus.log("Deteksi \"Hello Firch\" offline siap")
+                        // Sedang menunggu panggilan lewat Google: pindah ke offline.
+                        if (ok && running && mode == Mode.WAKE) {
+                            recognizer?.cancel()
+                            listen(Mode.WAKE)
+                        }
+                    }
+                }
+            }
+        }
         // Jika mesin suara lambat siap, tetap mulai mendengarkan.
         main.postDelayed({ if (mode == Mode.IDLE) listen(Mode.WAKE) }, 4000)
         FirchBus.log("Firch dinyalakan")
@@ -110,7 +145,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) stopSelf()
         // Kalimat dari layar sidik jari, mis. "Opening WhatsApp." setelah HP dibuka.
-        if (intent?.action == ACTION_SAY && mode != Mode.IDLE) {
+        if (intent?.action == ACTION_SAY && mode != Mode.IDLE && !inCall()) {
             val text = intent.getStringExtra(EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
                 pendingAfterSpeech.clear()
@@ -124,7 +159,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             if (!sender.isNullOrBlank() && !text.isNullOrBlank()) {
                 FirchBus.log("Pesan WA dari $sender: $text")
                 announcements.addLast(sender to text)
-                if (mode == Mode.WAKE) {
+                if (mode == Mode.WAKE && !inCall()) {
                     recognizer?.cancel()
                     announceNext()
                 }
@@ -136,11 +171,18 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         running = false
+        // Dimatikan dengan sengaja (bukan HP restart / dihentikan sistem).
+        Prefs.setWasRunning(this, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            (modeListener as? AudioManager.OnModeChangedListener)?.let { audio.removeOnModeChangedListener(it) }
+        }
         mode = Mode.IDLE
         main.removeCallbacksAndMessages(null)
         unmuteBeep()
         recognizer?.destroy()
         recognizer = null
+        offline?.close()
+        offline = null
         tts.stop()
         tts.shutdown()
         FirchBus.setStatus("Mati")
@@ -206,6 +248,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private fun say(text: String, indo: Boolean = Lang.indo, then: () -> Unit) {
         mode = Mode.SPEAKING
         recognizer?.cancel()
+        offline?.stop()
         unmuteBeep()
         FirchBus.setStatus("Berbicara")
         FirchBus.log("Firch: $text")
@@ -230,8 +273,37 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     // ---- Suara masuk (pengenalan suara) ----
 
+    /** Sedang telepon biasa / telepon WA / HP berdering: Firch tidak boleh mendengarkan atau bicara. */
+    private fun inCall() = audio.mode == AudioManager.MODE_IN_CALL ||
+        audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
+
+    private var pausedForCall = false
+
+    /** Deteksi "Hello Firch" offline (jika dinyalakan di pengaturan); null = pakai Google. */
+    private var offline: OfflineWake.Listener? = null
+    private var modeListener: Any? = null
+
     private fun listen(newMode: Mode) {
         if (!running) return
+        if (inCall()) {
+            // Tunggu sampai telepon selesai, lalu kembali menunggu panggilan "Firch".
+            recognizer?.cancel()
+            offline?.stop()
+            unmuteBeep()
+            if (!pausedForCall) FirchBus.log("Sedang telepon: Firch berhenti mendengarkan")
+            pausedForCall = true
+            mode = Mode.WAKE
+            FirchBus.setStatus("Dijeda: sedang telepon")
+            main.postDelayed({ if (running && pausedForCall) listen(Mode.WAKE) }, 2000)
+            return
+        }
+        if (pausedForCall) {
+            pausedForCall = false
+            FirchBus.log("Telepon selesai: Firch mendengarkan lagi")
+            continuing = false
+            followUp = null
+            pendingAction = null
+        }
         // Ada pesan WhatsApp yang menunggu dibacakan: bacakan dulu sebelum kembali menunggu "Hello Firch".
         if (newMode == Mode.WAKE && announcements.isNotEmpty()) {
             announceNext()
@@ -245,6 +317,16 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 else -> "Mendengarkan perintah"
             }
         )
+        // Menunggu panggilan secara offline: tanpa Google, tanpa bunyi bip.
+        val off = offline
+        if (newMode == Mode.WAKE && off != null && off.ready) {
+            unmuteBeep()
+            if (off.start()) {
+                FirchBus.setStatus("Menunggu \"Hello Firch\" (offline)")
+                return
+            }
+        }
+        offline?.stop()
         if (newMode == Mode.WAKE) muteBeep() else unmuteBeep()
 
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {

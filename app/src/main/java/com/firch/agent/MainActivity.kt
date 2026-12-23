@@ -41,6 +41,11 @@ import java.util.Locale
 /** Layar kendali Firch: tombol nyala/mati, pengaturan yang perlu, pengingat, dan percakapan terakhir. */
 class MainActivity : Activity() {
 
+    companion object {
+        /** Dari notifikasi setelah HP restart: langsung nyalakan Firch. */
+        const val ACTION_START_FIRCH = "com.firch.agent.START_FIRCH"
+    }
+
     private lateinit var root: LinearLayout
     private lateinit var power: FrameLayout
     private lateinit var powerCircle: LinearLayout
@@ -56,10 +61,15 @@ class MainActivity : Activity() {
     private lateinit var batteryRow: Ui.Row
     private lateinit var waAutoRow: Ui.Row
     private lateinit var waReadRow: Ui.Row
+    private lateinit var autostartRow: Ui.Row
+    private lateinit var crashCard: LinearLayout
+    private lateinit var crashText: TextView
     private lateinit var reminderList: LinearLayout
     private lateinit var announceRow: Ui.Row
     private lateinit var quietRow: Ui.Row
     private lateinit var updateRow: Ui.Row
+    private lateinit var offlineRow: Ui.Row
+    private var offlineProgress: String? = null
     private var pulse: ValueAnimator? = null
     private var chatExpanded = false
     private var latest: Updater.Release? = null
@@ -75,6 +85,8 @@ class MainActivity : Activity() {
         }
         root.addView(header())
         root.addView(hero())
+        crashCard = crashCard()
+        root.addView(crashCard)
         root.addView(chatCard())
         setupCard = setupCard()
         root.addView(setupCard)
@@ -91,11 +103,55 @@ class MainActivity : Activity() {
         requestBasicPermissions()
         checkForUpdate(silent = true)
         handleInstallStatus(intent)
+        handleStartRequest(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleInstallStatus(intent)
+        handleStartRequest(intent)
+    }
+
+    private fun handleStartRequest(intent: Intent?) {
+        if (intent?.action != ACTION_START_FIRCH) return
+        intent.action = null
+        if (!FirchService.running) startFirch()
+    }
+
+    private fun crashCard() = card("Firch sempat error").apply {
+        background = Ui.round(Color.argb(30, 255, 107, 122), dpf(22), Ui.DANGER, dp(1))
+        addView(label("Kirim screenshot bagian ini supaya bisa diperbaiki.", 13f, Ui.TEXT))
+        crashText = label("", 11f, Ui.MUTED).apply {
+            typeface = Typeface.MONOSPACE
+            setPadding(0, dp(8), 0, dp(8))
+            setTextIsSelectable(true)
+        }
+        addView(crashText)
+        addView(label("Hapus catatan", 13f, Ui.DANGER, bold = true).apply {
+            setPadding(0, dp(4), 0, dp(2))
+            setOnClickListener {
+                CrashLog.clear(this@MainActivity)
+                render()
+            }
+        })
+    }
+
+    private val transsion = Build.MANUFACTURER.lowercase(Locale.US) in setOf("infinix", "tecno", "itel")
+
+    /** Setelan Auto-start XOS/HiOS (letaknya beda-beda tiap versi, jadi dicoba satu per satu). */
+    private fun openAutostart() {
+        Prefs.setAutostartDone(this)
+        toast("Cari Firch lalu aktifkan Auto-start. Juga kunci Firch di Recent apps: buka daftar aplikasi terbaru, tahan/tarik kartu Firch, pilih kunci.")
+        val candidates = listOf(
+            Intent().setClassName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
+            Intent().setClassName("com.transsion.phonemaster", "com.cyin.himgr.applicationmanager.view.activities.AutoStartActivity"),
+            packageManager.getLaunchIntentForPackage("com.transsion.phonemaster"),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        )
+        for (c in candidates.filterNotNull()) {
+            if (runCatching { startActivity(c.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) break
+        }
+        render()
     }
 
     override fun onResume() {
@@ -209,11 +265,12 @@ class MainActivity : Activity() {
             toast("Pilih \"Firch: telepon WA otomatis\" lalu aktifkan")
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        autostartRow = row("🚀", "Auto-start (HP Infinix)", "Supaya XOS tidak mematikan Firch diam-diam") { openAutostart() }
         waReadRow = row("💬", "Bacakan pesan WA", "Izinkan akses notifikasi untuk Firch") {
             toast("Pilih \"Firch\" lalu izinkan akses notifikasi")
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         }
-        listOf(overlayRow, batteryRow, waAutoRow, waReadRow).forEach { addView(it.view) }
+        listOf(overlayRow, batteryRow, autostartRow, waAutoRow, waReadRow).forEach { addView(it.view) }
     }
 
     private fun remindersCard() = card("Pengingat").apply {
@@ -237,6 +294,9 @@ class MainActivity : Activity() {
             val tts = Intent("com.android.settings.TTS_SETTINGS")
             runCatching { startActivity(tts) }.onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }.view)
+        if (transsion) addView(row("🚀", "Auto-start & kunci di Recent apps", "Kalau Firch sering mati sendiri") { openAutostart() }.view)
+        offlineRow = row("📴", "Deteksi \"Hello Firch\" offline", "", trailing = "") { onOfflineClicked() }
+        addView(offlineRow.view)
         updateRow = row("⬇", "Pembaruan", "", trailing = "") { onUpdateClicked() }
         addView(updateRow.view)
     }
@@ -313,6 +373,10 @@ class MainActivity : Activity() {
 
         renderChat()
 
+        val crash = CrashLog.read(this)
+        crashCard.visibility = if (crash != null) View.VISIBLE else View.GONE
+        crashText.text = crash ?: ""
+
         // Pengaturan yang belum diberikan.
         val pm = getSystemService(PowerManager::class.java)
         val canRead = WhatsappListener.isEnabled(this)
@@ -320,8 +384,9 @@ class MainActivity : Activity() {
         batteryRow.view.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
         waAutoRow.view.visibility = if (FirchAccessibility.isEnabled(this)) View.GONE else View.VISIBLE
         waReadRow.view.visibility = if (canRead) View.GONE else View.VISIBLE
+        autostartRow.view.visibility = if (transsion && !Prefs.autostartDone(this)) View.VISIBLE else View.GONE
         setupCard.visibility =
-            if (listOf(overlayRow, batteryRow, waAutoRow, waReadRow).any { it.view.visibility == View.VISIBLE }) View.VISIBLE
+            if (listOf(overlayRow, batteryRow, autostartRow, waAutoRow, waReadRow).any { it.view.visibility == View.VISIBLE }) View.VISIBLE
             else View.GONE
 
         renderReminders()
@@ -339,6 +404,16 @@ class MainActivity : Activity() {
         quietRow.subtitle.visibility = View.VISIBLE
         quietRow.trailing.text = if (quiet) "ON" else "OFF"
         quietRow.trailing.setTextColor(if (quiet) Ui.WARN else Ui.MUTED)
+
+        val offOn = OfflineWake.enabled(this)
+        offlineRow.subtitle.text = offlineProgress ?: when {
+            offOn -> "Aktif (eksperimen) · tanpa internet & tanpa bip. Ucapkan \"Hello Firch\""
+            OfflineWake.isInstalled(this) -> "Mati · ketuk untuk menyalakan"
+            else -> "Eksperimen · ketuk untuk mengunduh model (±40 MB, sekali saja)"
+        }
+        offlineRow.subtitle.visibility = View.VISIBLE
+        offlineRow.trailing.text = if (offOn) "ON" else "OFF"
+        offlineRow.trailing.setTextColor(if (offOn) Ui.GOOD else Ui.MUTED)
 
         if (!updating) {
             val newer = latest
@@ -493,6 +568,67 @@ class MainActivity : Activity() {
             else -> SimpleDateFormat("EEE, d MMM", Locale("id", "ID")).format(Date(at))
         }
         return "$day, ${clock(at)}"
+    }
+
+    // ---- Deteksi offline ----
+
+    private fun onOfflineClicked() {
+        if (offlineProgress != null) return
+        when {
+            OfflineWake.enabled(this) -> {
+                OfflineWake.setOn(this, false)
+                afterOfflineChange("Deteksi offline dimatikan")
+            }
+            OfflineWake.isInstalled(this) -> {
+                OfflineWake.setOn(this, true)
+                afterOfflineChange("Deteksi offline dinyalakan")
+            }
+            else -> android.app.AlertDialog.Builder(this)
+                .setTitle("Deteksi offline (eksperimen)")
+                .setMessage(
+                    "Firch akan mengunduh model suara gratis Vosk (±40 MB, sebaiknya pakai Wi-Fi). Setelah itu, saat menunggu " +
+                        "panggilan Firch tidak memakai internet dan tidak berbunyi bip.\n\nUcapkan \"Hello Firch\" (dengan sapaan). " +
+                        "Perintah setelahnya tetap dikenali Google. Kalau sering salah dengar, matikan lagi di sini."
+                )
+                .setPositiveButton("Unduh") { _, _ -> downloadOfflineModel() }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
+    }
+
+    private fun downloadOfflineModel() {
+        offlineProgress = "Mengunduh…"
+        render()
+        Thread {
+            val result = runCatching {
+                OfflineWake.download(this) { pct ->
+                    runOnUiThread {
+                        offlineProgress = if (pct >= 100) "Memasang…" else if (pct >= 0) "Mengunduh… $pct%" else "Mengunduh…"
+                        render()
+                    }
+                }
+            }
+            runOnUiThread {
+                offlineProgress = null
+                result.onSuccess {
+                    OfflineWake.setOn(this, true)
+                    afterOfflineChange("Model terpasang, deteksi offline dinyalakan")
+                }.onFailure {
+                    toast("Gagal mengunduh: ${it.message}")
+                    render()
+                }
+            }
+        }.start()
+    }
+
+    /** Perubahan berlaku setelah Firch dinyalakan ulang. */
+    private fun afterOfflineChange(message: String) {
+        if (FirchService.running) {
+            stopFirch()
+            root.postDelayed({ startFirch() }, 800)
+            toast("$message. Firch dinyalakan ulang.")
+        } else toast(message)
+        render()
     }
 
     // ---- Pembaruan ----

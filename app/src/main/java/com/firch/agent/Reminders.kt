@@ -107,6 +107,26 @@ object Reminders {
         }
     }
 
+    /** Android melarang mikrofon menyala sendiri setelah restart: minta pengguna mengetuk notifikasi. */
+    fun offerRestart(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel("restart", "Nyalakan ulang Firch", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(
+            context, 1,
+            Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_START_FIRCH)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = Notification.Builder(context, "restart")
+            .setSmallIcon(R.drawable.ic_stat_firch)
+            .setContentTitle("Firch belum menyala")
+            .setContentText("HP baru dinyalakan ulang. Ketuk untuk menyalakan Firch.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(900, n) }
+    }
+
     private fun notify(context: Context, item: Item) {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
@@ -133,7 +153,11 @@ object Reminders {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> Reminders.rescheduleAll(context)
+            Intent.ACTION_BOOT_COMPLETED -> {
+                Reminders.rescheduleAll(context)
+                if (Prefs.wasRunning(context)) Reminders.offerRestart(context)
+            }
+            Intent.ACTION_MY_PACKAGE_REPLACED -> Reminders.rescheduleAll(context)
             else -> Reminders.fire(context, intent.getIntExtra(Reminders.EXTRA_ID, -1))
         }
     }

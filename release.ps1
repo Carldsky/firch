@@ -29,6 +29,14 @@ $props = Get-Content $propsPath | Where-Object { $_ -notmatch '^firch\.updateRep
 $props += "firch.updateRepo=$repo"
 [IO.File]::WriteAllLines((Resolve-Path $propsPath), $props)
 
+# Tes pemahaman kalimat dulu: kalau ada yang rusak, jangan dirilis.
+.\gradlew.bat testReleaseUnitTest
+if ($LASTEXITCODE -ne 0) { throw "Tes gagal, rilis dibatalkan. Lihat app\build\reports\tests\testReleaseUnitTest\index.html" }
+
+if (-not (Test-Path "keystore.properties")) {
+    Write-Host "Peringatan: keystore.properties tidak ada, APK ditandatangani dengan kunci debug." -ForegroundColor Yellow
+}
+
 # Naikkan versi.
 $gradlePath = Resolve-Path "app\build.gradle.kts"
 $gradle = [IO.File]::ReadAllText($gradlePath)
