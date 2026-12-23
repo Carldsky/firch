@@ -209,15 +209,20 @@ class CommandHandler(private val context: Context) {
             FirchBus.log("Kontak \"$name\" tidak ditemukan. " + contacts.diagnose(name))
             return Reply("I couldn't find $name in your contacts, sir.")
         }
-        val number = contact.numbers.firstOrNull() ?: return Reply("${contact.spokenName} has no phone number, sir.")
+        // Nomor biasa jika ada; jika tidak, nomor dari data WhatsApp kontak itu.
+        val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact)
 
-        if (!viaWa) return phoneCall(number, contact.spokenName)
+        if (!viaWa) {
+            return if (number != null) phoneCall(number, contact.spokenName)
+            else Reply("${contact.spokenName} has no phone number, sir. Try saying on WhatsApp.")
+        }
         val direct = contacts.whatsappCallIntent(contact, video)
         if (direct != null && start(direct)) {
             return Reply((if (video) "Video calling " else "Calling ") + "${contact.spokenName} on WhatsApp.")
         }
         if (direct != null) FirchBus.log("WA: panggilan langsung ditolak WhatsApp, membuka chat")
-        return openWhatsappChat(number, contact.spokenName)
+        return if (number != null) openWhatsappChat(number, contact.spokenName)
+        else Reply("${contact.spokenName} is not on WhatsApp in your contacts, sir.")
     }
 
     private fun openWhatsappChat(number: String, who: String): Reply =

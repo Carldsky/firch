@@ -95,17 +95,10 @@ class Contacts(private val context: Context) {
     /** Keterangan saat kontak tidak ditemukan: berapa kontak yang terbaca dan nama yang paling mirip. */
     fun diagnose(name: String): String {
         val contacts = all()
-        val withoutNumber = countAllContacts() - contacts.size
         val target = normalize(name)
         val similar = contacts.sortedBy { score(normalize(it.name), target) }.take(3).joinToString(", ") { it.name }
-        return "Firch membaca ${contacts.size} kontak bernomor" +
-            (if (withoutNumber > 0) " (+$withoutNumber tanpa nomor)" else "") +
-            (if (similar.isNotEmpty()) ". Paling mirip: $similar" else "")
+        return "Firch membaca ${contacts.size} kontak" + (if (similar.isNotEmpty()) ". Paling mirip: $similar" else "")
     }
-
-    private fun countAllContacts(): Int =
-        context.contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts._ID), null, null, null)
-            ?.use { it.count } ?: 0
 
     /** Mencari kontak dari nama yang diketik (dipakai saat membuat nama panggilan). */
     fun findByName(name: String): Contact? = bestMatch(all(), normalize(name))
@@ -129,28 +122,53 @@ class Contacts(private val context: Context) {
     /** Berapa salah eja yang masih diterima: "ayang" boleh untuk "Ayng". */
     private fun tolerance(target: String): Int = 1 + maxOf(1, target.replace(" ", "").length / 4)
 
+    /**
+     * Semua kontak berdasarkan nama, termasuk yang tidak punya nomor telepon biasa
+     * (mis. kontak yang hanya berisi data WhatsApp). Nomor ditambahkan jika ada.
+     */
     fun all(): List<Contact> {
         if (!hasPermission) return emptyList()
-        val result = LinkedHashMap<Long, Contact>()
+        val names = LinkedHashMap<Long, String>()
         context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            arrayOf(
-                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                ContactsContract.CommonDataKinds.Phone.NUMBER
-            ),
+            ContactsContract.Contacts.CONTENT_URI,
+            arrayOf(ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME),
             null, null, null
         )?.use { c ->
             while (c.moveToNext()) {
-                val id = c.getLong(0)
                 val name = c.getString(1) ?: continue
-                val number = c.getString(2) ?: continue
-                val old = result[id]
-                result[id] = if (old == null) Contact(id, name, listOf(number)) else old.copy(numbers = old.numbers + number)
+                names[c.getLong(0)] = name
             }
         }
-        return result.values.toList()
+        val numbers = HashMap<Long, MutableList<String>>()
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.NUMBER),
+            null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val number = c.getString(1) ?: continue
+                numbers.getOrPut(c.getLong(0)) { mutableListOf() } += number
+            }
+        }
+        return names.map { (id, name) -> Contact(id, name, numbers[id].orEmpty()) }
     }
+
+    /** Nomor WhatsApp kontak ini (dari data WhatsApp-nya), untuk kontak yang tidak punya nomor biasa. */
+    fun whatsappNumber(contact: Contact): String? =
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data.DATA1),
+            "${ContactsContract.Data.CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE} LIKE ?",
+            arrayOf(contact.id.toString(), "vnd.android.cursor.item/vnd.com.whatsapp%"),
+            null
+        )?.use { c ->
+            var found: String? = null
+            while (found == null && c.moveToNext()) {
+                val jid = c.getString(0) ?: continue
+                if (jid.contains("@s.whatsapp.net")) found = jid.substringBefore("@")
+            }
+            found
+        }
 
     // ---- WhatsApp ----
 
