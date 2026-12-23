@@ -9,11 +9,14 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
- * Menekan tombol "Voice call"/"Video call" di kotak konfirmasi WhatsApp secara otomatis.
+ * Menekan tombol "Voice call"/"Video call" di konfirmasi WhatsApp, atau "Send" untuk pesan dari Firch.
  * Hanya melihat WhatsApp (lihat res/xml/firch_accessibility.xml), dan hanya aktif
- * selama 60 detik setelah Firch diminta menelepon, satu kali tekan.
+ * selama 60 detik setelah perintah telepon/pesan, satu kali tekan.
  */
 class FirchAccessibility : AccessibilityService() {
+
+    /** Tombol yang harus ditekan: panggilan suara, panggilan video, atau kirim pesan. */
+    enum class Target { VOICE_CALL, VIDEO_CALL, SEND }
 
     companion object {
         private const val ARM_WINDOW_MS = 60_000L
@@ -22,11 +25,11 @@ class FirchAccessibility : AccessibilityService() {
         private var armedUntil = 0L
 
         @Volatile
-        private var armedVideo = false
+        private var target = Target.VOICE_CALL
 
-        /** Dipanggil tepat sebelum Firch membuka panggilan WhatsApp. */
-        fun arm(video: Boolean) {
-            armedVideo = video
+        /** Dipanggil tepat sebelum Firch membuka WhatsApp untuk menelepon atau mengirim pesan. */
+        fun arm(target: Target) {
+            this.target = target
             armedUntil = SystemClock.elapsedRealtime() + ARM_WINDOW_MS
         }
 
@@ -41,16 +44,19 @@ class FirchAccessibility : AccessibilityService() {
         }
     }
 
-    private val voiceLabels = listOf("voice call", "panggilan suara", "telepon suara")
-    private val videoLabels = listOf("video call", "panggilan video")
+    private val labels = mapOf(
+        Target.VOICE_CALL to listOf("voice call", "panggilan suara", "telepon suara"),
+        Target.VIDEO_CALL to listOf("video call", "panggilan video"),
+        Target.SEND to listOf("send", "kirim")
+    )
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (SystemClock.elapsedRealtime() > armedUntil) return
         val root = rootInActiveWindow ?: return
-        val button = findButton(root, if (armedVideo) videoLabels else voiceLabels) ?: return
+        val button = findButton(root, labels.getValue(target)) ?: return
         if (button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             armedUntil = 0L
-            FirchBus.log("WA: tombol panggilan ditekan otomatis")
+            FirchBus.log(if (target == Target.SEND) "WA: pesan dikirim otomatis" else "WA: tombol panggilan ditekan otomatis")
         }
     }
 

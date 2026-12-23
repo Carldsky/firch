@@ -76,20 +76,24 @@ class Contacts(private val context: Context) {
     // ---- Pencarian ----
 
     /** Kontak yang paling cocok dengan [spoken]; nama panggilan diperiksa lebih dulu. */
-    fun find(spoken: String): Contact? {
+    fun find(spoken: String): Contact? = findScored(spoken, all())?.first
+
+    /** Seperti [find], ditambah skor kecocokan (0 = persis); dipakai untuk memisahkan nama dari isi pesan. */
+    fun findScored(spoken: String, contacts: List<Contact>): Pair<Contact, Int>? {
         val target = normalize(spoken)
         if (target.isEmpty()) return null
-        val contacts = all()
 
         val nick = links().entries
             .map { it to score(it.key, target) }
             .filter { (_, s) -> s <= tolerance(target) }
-            .minByOrNull { (_, s) -> s }?.first
+            .minByOrNull { (_, s) -> s }
         if (nick != null) {
-            resolve(nick.value, contacts)?.let { return it }
-            FirchBus.log("Nama panggilan \"${nick.key}\": kontaknya tidak ditemukan, atur ulang di Firch")
+            resolve(nick.first.value, contacts)?.let { return it to nick.second }
+            FirchBus.log("Nama panggilan \"${nick.first.key}\": kontaknya tidak ditemukan, atur ulang di Firch")
         }
-        return bestMatch(contacts, target)
+        return contacts.map { it to score(normalize(it.name), target) }
+            .filter { (_, s) -> s <= tolerance(target) }
+            .minByOrNull { (_, s) -> s }
     }
 
     /** Keterangan saat kontak tidak ditemukan: berapa kontak yang terbaca dan nama yang paling mirip. */
@@ -214,8 +218,11 @@ class Contacts(private val context: Context) {
     }
 
     /** Membuka chat WhatsApp dengan nomor ini (cadangan jika panggilan langsung tidak bisa). */
-    fun whatsappChatIntent(number: String): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + internationalNumber(number))).setPackage("com.whatsapp")
+    fun whatsappChatIntent(number: String, message: String? = null): Intent {
+        val text = if (message.isNullOrEmpty()) "" else "?text=" + Uri.encode(message)
+        return Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + internationalNumber(number) + text))
+            .setPackage("com.whatsapp")
+    }
 
     /** 0831… → 62831… (nomor lokal dianggap nomor Indonesia). */
     private fun internationalNumber(number: String): String {

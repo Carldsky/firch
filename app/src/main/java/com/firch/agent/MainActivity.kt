@@ -83,7 +83,7 @@ class MainActivity : Activity() {
 
         root.addView(TextView(this).apply {
             text = "Contoh: \"Hello Firch\" → \"Yes sir, can I help you?\" → \"buka YouTube\", \"jam berapa\", " +
-                "\"nyalakan senter\", \"telpon ayang di WA\", \"alarm jam 6 pagi\", \"baterai\", \"cari resep nasi goreng\", \"berhenti\"."
+                "\"nyalakan senter\", \"telpon ayang di WA\", \"text to sayang i love you\", \"alarm jam 6 pagi\", \"baterai\", \"cari resep nasi goreng\", \"berhenti\"."
             setTextColor(Color.parseColor("#8FA3B8"))
             textSize = 13f
             setPadding(0, dp(16), 0, dp(8))

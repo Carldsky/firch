@@ -71,6 +71,8 @@ class CommandHandler(private val context: Context) {
             has("volume", "suara") && volumeDirection(words) != 0 -> volume(volumeDirection(words) > 0)
             has("youtube") -> youtube(text)
             // "telpon ayang di wa", "call my babe from whatsapp", "vc ayang", "telepon 0812…"
+            // "text to sayang i love you", "kirim pesan ke sayang aku kangen"
+            words.first() in messageStarts -> sendMessage(words)
             words.any { it in callVerbs } && words.first() !in openVerbs -> call(words)
             // Kata "buka/open" boleh di mana saja: "yo open my google bro".
             words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))
@@ -217,7 +219,7 @@ class CommandHandler(private val context: Context) {
             else Reply("${contact.spokenName} has no phone number, sir. Try saying on WhatsApp.")
         }
         // Supaya konfirmasi "Start voice call?" dari WhatsApp ditekan otomatis.
-        FirchAccessibility.arm(video)
+        FirchAccessibility.arm(if (video) FirchAccessibility.Target.VIDEO_CALL else FirchAccessibility.Target.VOICE_CALL)
         if (!FirchAccessibility.isEnabled(context)) FirchBus.log("WA: aktifkan \"Telepon WA otomatis\" di Firch agar langsung tersambung")
         val direct = contacts.whatsappCallIntent(contact, video)
         if (direct != null && start(direct)) {
@@ -226,6 +228,41 @@ class CommandHandler(private val context: Context) {
         if (direct != null) FirchBus.log("WA: panggilan langsung ditolak WhatsApp, membuka chat")
         return if (number != null) openWhatsappChat(number, contact.spokenName)
         else Reply("${contact.spokenName} is not on WhatsApp in your contacts, sir.")
+    }
+
+    private val messageStarts = setOf("text", "chat", "message", "pesan", "kirim", "send", "sms", "kirimin", "kirimkan")
+    private val messageLead = messageStarts + setOf(
+        "a", "pesan", "message", "wa", "whatsapp", "to", "ke", "untuk", "buat", "my", "the", "on", "di", "lewat", "via"
+    )
+    private val messageSeparators = setOf("saying", "that", "bilang", "isinya", "pesannya", "katakan", "says")
+
+    /** "text to sayang i love you": nama kontak di depan, sisanya isi pesan. */
+    private fun sendMessage(words: List<String>): Reply {
+        val rest = words.dropWhile { it in messageLead }
+        if (rest.isEmpty()) return Reply("Who should I text, sir?")
+        if (!contacts.hasPermission) return Reply("I need permission to read your contacts. Please open Firch, sir.")
+
+        // Coba 1–3 kata pertama sebagai nama; pilih yang paling cocok (seri: yang terpendek).
+        val all = contacts.all()
+        val match = (1..minOf(3, rest.size)).mapNotNull { k ->
+            contacts.findScored(rest.take(k).joinToString(" "), all)?.let { Triple(it.first, it.second, k) }
+        }.minWithOrNull(compareBy({ it.second }, { it.third }))
+            ?: run {
+                FirchBus.log("Kontak \"${rest.first()}\" tidak ditemukan. " + contacts.diagnose(rest.first()))
+                return Reply("I couldn't find ${rest.first()} in your contacts, sir.")
+            }
+        val (contact, _, nameWords) = match
+        val message = rest.drop(nameWords).dropWhile { it in messageSeparators }.joinToString(" ")
+            .replaceFirstChar { it.uppercase() }
+        if (message.isEmpty()) return Reply("What should I say to ${contact.spokenName}, sir?")
+
+        val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact)
+            ?: return Reply("${contact.spokenName} is not on WhatsApp in your contacts, sir.")
+        FirchBus.log("Pesan ke ${contact.name}: $message")
+        FirchAccessibility.arm(FirchAccessibility.Target.SEND)
+        if (!start(contacts.whatsappChatIntent(number, message))) return Reply("I couldn't open WhatsApp, sir.")
+        return if (FirchAccessibility.isEnabled(context)) Reply("Sending to ${contact.spokenName}: $message.")
+        else Reply("Your message to ${contact.spokenName} is ready. Tap send, sir.")
     }
 
     private fun openWhatsappChat(number: String, who: String): Reply =
