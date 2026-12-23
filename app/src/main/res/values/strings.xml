@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Firch</string>
+    <string name="accessibility_description">Menekan tombol \"Voice call\" di WhatsApp secara otomatis setelah kamu menyuruh Firch menelepon lewat WhatsApp. Firch hanya bisa melihat WhatsApp, dan hanya selama 60 detik setelah perintah telepon.</string>
 </resources>

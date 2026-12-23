@@ -69,6 +69,20 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
+        <!-- Menekan "Voice call" di konfirmasi WhatsApp. -->
+        <service
+            android:name=".FirchAccessibility"
+            android:exported="false"
+            android:label="Firch: telepon WA otomatis"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/firch_accessibility" />
+        </service>
+
         <service
             android:name=".FirchService"
             android:exported="false"

@@ -216,6 +216,9 @@ class CommandHandler(private val context: Context) {
             return if (number != null) phoneCall(number, contact.spokenName)
             else Reply("${contact.spokenName} has no phone number, sir. Try saying on WhatsApp.")
         }
+        // Supaya konfirmasi "Start voice call?" dari WhatsApp ditekan otomatis.
+        FirchAccessibility.arm(video)
+        if (!FirchAccessibility.isEnabled(context)) FirchBus.log("WA: aktifkan \"Telepon WA otomatis\" di Firch agar langsung tersambung")
         val direct = contacts.whatsappCallIntent(contact, video)
         if (direct != null && start(direct)) {
             return Reply((if (video) "Video calling " else "Calling ") + "${contact.spokenName} on WhatsApp.")

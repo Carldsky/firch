@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var overlayButton: Button
     private lateinit var batteryButton: Button
     private lateinit var updateButton: Button
+    private lateinit var waAutoButton: Button
     private var latest: Updater.Release? = null
     private var updating = false
     private lateinit var logView: TextView
@@ -71,6 +72,11 @@ class MainActivity : Activity() {
         root.addView(toggleButton)
         root.addView(overlayButton)
         root.addView(batteryButton)
+        waAutoButton = button {
+            toast("Pilih \"Firch: telepon WA otomatis\" lalu aktifkan")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }.apply { text = "Aktifkan telepon WA otomatis" }
+        root.addView(waAutoButton)
         root.addView(button { startActivity(Intent(this, NicknamesActivity::class.java)) }.apply { text = "Nama panggilan kontak" })
         updateButton = button { onUpdateClicked() }
         root.addView(updateButton)
@@ -119,6 +125,8 @@ class MainActivity : Activity() {
         batteryButton.visibility =
             if (pm.isIgnoringBatteryOptimizations(packageName)) android.view.View.GONE else android.view.View.VISIBLE
         logView.text = FirchBus.log.joinToString("\n")
+        waAutoButton.visibility =
+            if (FirchAccessibility.isEnabled(this)) android.view.View.GONE else android.view.View.VISIBLE
         if (!updating) {
             val newer = latest
             updateButton.text = if (newer != null) "Perbarui ke v${newer.version}"
