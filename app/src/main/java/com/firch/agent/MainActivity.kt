@@ -2,7 +2,6 @@ package com.firch.agent
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -18,7 +17,6 @@ import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -73,7 +71,7 @@ class MainActivity : Activity() {
         root.addView(toggleButton)
         root.addView(overlayButton)
         root.addView(batteryButton)
-        root.addView(button { showNicknames() }.apply { text = "Nama panggilan kontak" })
+        root.addView(button { startActivity(Intent(this, NicknamesActivity::class.java)) }.apply { text = "Nama panggilan kontak" })
         updateButton = button { onUpdateClicked() }
         root.addView(updateButton)
 
@@ -192,64 +190,6 @@ class MainActivity : Activity() {
             PackageInstaller.STATUS_SUCCESS -> toast("Firch berhasil diperbarui")
             else -> toast("Pembaruan gagal: " + (intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "dibatalkan"))
         }
-    }
-
-    // ---- Nama panggilan kontak ("babe" → "Ayng❤️") ----
-
-    private fun showNicknames() {
-        val contacts = Contacts(this)
-        if (!contacts.hasPermission) {
-            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 2)
-            toast("Firch butuh izin Kontak untuk nama panggilan")
-            return
-        }
-        val entries = contacts.nicknames().entries.sortedBy { it.key }
-        val builder = AlertDialog.Builder(this)
-            .setTitle("Nama panggilan kontak")
-            .setPositiveButton("Tambah") { _, _ -> addNickname(contacts) }
-            .setNegativeButton("Tutup", null)
-        if (entries.isEmpty()) {
-            builder.setMessage("Belum ada. Contoh: \"babe\" untuk kontak \"Ayng\", lalu bilang \"Hello Firch, call my babe on WhatsApp\".")
-        } else {
-            builder.setItems(entries.map { "${it.key}  →  ${it.value}" }.toTypedArray()) { _, i ->
-                val nick = entries[i].key
-                AlertDialog.Builder(this)
-                    .setMessage("Hapus nama panggilan \"$nick\"?")
-                    .setPositiveButton("Hapus") { _, _ -> contacts.removeNickname(nick); showNicknames() }
-                    .setNegativeButton("Batal") { _, _ -> showNicknames() }
-                    .show()
-            }
-        }
-        builder.show()
-    }
-
-    private fun addNickname(contacts: Contacts) {
-        val nickField = EditText(this).apply { hint = "Nama panggilan (mis. babe)" }
-        val nameField = EditText(this).apply { hint = "Nama di Kontak (mis. Ayng)" }
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), 0)
-            addView(nickField)
-            addView(nameField)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Tambah nama panggilan")
-            .setView(form)
-            .setPositiveButton("Simpan") { _, _ ->
-                val nick = Contacts.normalize(nickField.text.toString())
-                val contact = contacts.findByName(nameField.text.toString())
-                when {
-                    nick.isEmpty() -> toast("Nama panggilan masih kosong")
-                    contact == null -> toast("Kontak \"${nameField.text}\" tidak ditemukan")
-                    else -> {
-                        contacts.setNickname(nick, contact)
-                        toast("\"$nick\" sekarang berarti ${contact.name}")
-                    }
-                }
-                showNicknames()
-            }
-            .setNegativeButton("Batal") { _, _ -> showNicknames() }
-            .show()
     }
 
     private fun setUpdating(text: String) {

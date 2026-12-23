@@ -54,6 +54,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".NicknamesActivity"
+            android:exported="false"
+            android:label="Nama panggilan" />
+
         <!-- Layar sidik jari di atas layar kunci. -->
         <activity
             android:name=".UnlockActivity"

@@ -51,10 +51,15 @@ class Contacts(private val context: Context) {
     private fun resolve(link: Link, contacts: List<Contact>): Contact? =
         contacts.firstOrNull { it.id == link.id } ?: contacts.firstOrNull { it.name == link.name }
 
-    /** nama panggilan → nama kontak saat ini (atau keterangan jika kontaknya sudah tidak ada). */
-    fun nicknames(): Map<String, String> {
+    /** Satu nama panggilan: [contactName] adalah nama kontak saat ini (atau nama lama jika kontaknya hilang). */
+    data class NicknameEntry(val nickname: String, val contactName: String, val found: Boolean)
+
+    fun nicknameEntries(): List<NicknameEntry> {
         val contacts = all()
-        return links().mapValues { (_, link) -> resolve(link, contacts)?.name ?: "${link.name} (kontak tidak ditemukan)" }
+        return links().map { (nick, link) ->
+            val contact = resolve(link, contacts)
+            NicknameEntry(nick, contact?.name ?: link.name, contact != null)
+        }.sortedBy { it.nickname }
     }
 
     fun setNickname(nickname: String, contact: Contact) =
