@@ -79,7 +79,7 @@ class UnlockActivity : Activity() {
             } catch (e: Exception) {
                 false
             }
-            say(if (ok) speech else "I couldn't open it, sir.")
+            say(if (ok) speech else Lang.t("I couldn't open it, sir.", "Maaf, gagal membukanya."))
         }
         finish()
     }
@@ -87,7 +87,7 @@ class UnlockActivity : Activity() {
     private fun cancel() {
         pendingIntent = null
         pendingSpeech = null
-        say("Unlock cancelled, sir.")
+        say(Lang.t("Unlock cancelled, sir.", "Oke, buka kunci dibatalkan."))
         finish()
     }
 

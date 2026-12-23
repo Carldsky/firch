@@ -19,6 +19,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import java.util.Locale
 
 /**
@@ -31,6 +32,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.firch.agent.STOP"
         const val ACTION_SAY = "com.firch.agent.SAY"
         const val EXTRA_TEXT = "text"
+        /** Bahasa suara untuk ACTION_SAY (true = Indonesia). */
+        const val EXTRA_INDO = "indo"
         const val ACTION_ANNOUNCE = "com.firch.agent.ANNOUNCE"
         const val EXTRA_SENDER = "sender"
         private const val CHANNEL_ID = "firch"
@@ -77,10 +80,14 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         val (sender, text) = announcements.removeFirst()
         val who = sender.replace(Regex("[^\\p{L}\\p{N} ]"), "").trim().ifEmpty { sender }
         val spokenText = text.replace(Regex("[^\\p{L}\\p{N}\\p{P} ]"), " ").replace(Regex("\\s+"), " ").trim()
+        // Dibacakan dengan suara sesuai bahasa pesannya; percakapan balasannya ikut bahasa itu.
+        Lang.set(Lang.detect(text) ?: Lang.indo)
         pendingAction = { commands.replyTo(sender) }
         confirmRetries = 0
         continuing = false
-        say("New message from $who: $spokenText. Do you want to reply?") { listen(Mode.CONFIRM) }
+        say(Lang.t("New message from $who: $spokenText. Do you want to reply?", "Pesan baru dari $who: $spokenText. Mau dibalas?")) {
+            listen(Mode.CONFIRM)
+        }
     }
     private var mutedBeep = false
     private var utteranceCounter = 0
@@ -107,7 +114,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             val text = intent.getStringExtra(EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
                 pendingAfterSpeech.clear()
-                say(text) { listen(Mode.WAKE) }
+                say(text, intent.getBooleanExtra(EXTRA_INDO, Lang.indo)) { listen(Mode.WAKE) }
             }
         }
         // Pesan WhatsApp masuk: dibacakan begitu Firch sedang tidak sibuk bercakap.
@@ -149,7 +156,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             if (mode == Mode.IDLE) listen(Mode.WAKE)
             return
         }
-        tts.language = Locale.US
+        applyVoice(false)
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String) {}
             override fun onDone(utteranceId: String) = finishSpeech(utteranceId)
@@ -160,7 +167,43 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         if (mode == Mode.IDLE) say("Firch online.") { listen(Mode.WAKE) }
     }
 
-    private fun say(text: String, then: () -> Unit) {
+    /** Suara terbaik yang terpasang untuk tiap bahasa (false = Inggris, true = Indonesia). */
+    private val voices = HashMap<Boolean, Voice?>()
+    private var voiceIndo: Boolean? = null
+
+    private fun applyVoice(indo: Boolean) {
+        if (voiceIndo == indo) return
+        voiceIndo = indo
+        val locale = if (indo) Locale("id", "ID") else Locale.US
+        val voice = voices.getOrPut(indo) {
+            bestVoice(locale).also { v -> if (v != null) FirchBus.log("Suara " + (if (indo) "Indonesia" else "Inggris") + ": ${v.name}") }
+        }
+        val ok = voice != null && runCatching { tts.setVoice(voice) == TextToSpeech.SUCCESS }.getOrDefault(false)
+        if (!ok && tts.setLanguage(locale) < 0) {
+            if (indo) FirchBus.log("Suara Bahasa Indonesia belum terpasang. Pasang di Setelan > Teks ke ucapan")
+            tts.language = Locale.US
+        }
+        // Sedikit lebih cepat dari bawaan terdengar lebih alami, tidak seperti membaca.
+        tts.setSpeechRate(if (indo) 1.0f else 1.05f)
+        tts.setPitch(1.0f)
+    }
+
+    /** Kualitas tertinggi; suara offline didahulukan supaya tidak lambat tanpa internet. */
+    private fun bestVoice(locale: Locale): Voice? = runCatching {
+        fun lang(l: Locale) = if (l.language == "in") "id" else l.language
+        tts.voices.orEmpty()
+            .filter { lang(it.locale) == lang(locale) }
+            .filter { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
+            .sortedWith(
+                compareBy<Voice> { it.isNetworkConnectionRequired }
+                    .thenByDescending { it.locale.country.equals(locale.country, ignoreCase = true) }
+                    .thenByDescending { it.quality }
+                    .thenBy { it.latency }
+            )
+            .firstOrNull()
+    }.getOrNull()
+
+    private fun say(text: String, indo: Boolean = Lang.indo, then: () -> Unit) {
         mode = Mode.SPEAKING
         recognizer?.cancel()
         unmuteBeep()
@@ -170,6 +213,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             then()
             return
         }
+        applyVoice(indo)
         val id = "u${++utteranceCounter}"
         pendingAfterSpeech[id] = then
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
@@ -324,7 +368,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                     followUp = null
                     say(Talk.neverMind()) { listen(Mode.WAKE) }
                 }
-                else -> say("I'll be here if you need me, sir.") { listen(Mode.WAKE) }
+                else -> say(Talk.goodbye()) { listen(Mode.WAKE) }
             }
             return
         }
@@ -420,7 +464,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 say(Talk.yesOrNo()) { listen(Mode.CONFIRM) }
             } else {
                 pendingAction = null
-                say("Okay, I won't do it.") { listen(Mode.WAKE) }
+                say(Talk.wontDoIt()) { listen(Mode.WAKE) }
             }
         }
     }

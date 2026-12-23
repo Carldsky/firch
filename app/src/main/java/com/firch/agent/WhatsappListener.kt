@@ -66,6 +66,10 @@ class WhatsappListener : NotificationListenerService() {
         lastKey = key
 
         if (mode == Mode.NICKNAMES && !isFavorite(sender)) return
+        if (Prefs.isQuiet(this)) {
+            FirchBus.log("Pesan WA dari $sender (mode jangan ganggu, tidak dibacakan)")
+            return
+        }
         if (!FirchService.running) {
             FirchBus.log("Pesan WA dari $sender (Firch mati, tidak dibacakan)")
             return

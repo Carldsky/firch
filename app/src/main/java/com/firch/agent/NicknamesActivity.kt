@@ -15,6 +15,12 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.firch.agent.Ui.background
+import com.firch.agent.Ui.card
+import com.firch.agent.Ui.dpf
+import com.firch.agent.Ui.label
+import com.firch.agent.Ui.primaryButton
+import com.firch.agent.Ui.styleWindow
 
 /** Daftar nama panggilan kontak ("babe" → "Sayang❤️"): tambah, ubah, dan hapus. */
 class NicknamesActivity : Activity() {
@@ -26,32 +32,28 @@ class NicknamesActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Nama panggilan"
+        styleWindow()
         contacts = Contacts(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(20))
-            setBackgroundColor(Color.parseColor("#0B1622"))
+            setPadding(dp(18), dp(28), dp(18), dp(18))
+            background = background()
         }
-        root.addView(TextView(this).apply {
-            text = "NAMA PANGGILAN"
-            textSize = 22f
-            setTextColor(accent)
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            gravity = Gravity.CENTER
+        root.addView(label("‹  Kembali", 14f, Ui.MUTED, bold = true).apply {
+            setPadding(0, 0, 0, dp(10))
+            setOnClickListener { finish() }
         })
-        root.addView(TextView(this).apply {
-            text = "Contoh: \"babe\" untuk kontak Sayang, lalu bilang \"Hello Firch, call my babe on WhatsApp\"."
-            setTextColor(Color.parseColor("#8FA3B8"))
-            textSize = 13f
-            setPadding(0, dp(8), 0, dp(12))
+        root.addView(label("Nama panggilan", 26f, Ui.TEXT).apply {
+            typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
         })
-        root.addView(Button(this).apply {
-            text = "+ Tambah nama panggilan"
-            setOnClickListener { showForm(null) }
-        })
+        root.addView(label(
+            "Contoh: \"babe\" untuk kontak Sayang, lalu bilang \"Firch, call my babe on WhatsApp\". " +
+                "Pesan WA dari kontak di sini juga dibacakan.", 13f, Ui.MUTED
+        ).apply { setPadding(0, dp(6), 0, dp(14)) })
+        root.addView(primaryButton("+  Tambah nama panggilan") { showForm(null) })
         list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f).apply { topMargin = dp(4) })
         setContentView(root)
     }
 
@@ -80,25 +82,22 @@ class NicknamesActivity : Activity() {
     }
 
     private fun row(entry: Contacts.NicknameEntry): LinearLayout {
-        val row = LinearLayout(this).apply {
+        val row = card().apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(4), dp(10))
-            setBackgroundColor(Color.parseColor("#13263A"))
-            layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
+            (layoutParams as LinearLayout.LayoutParams).topMargin = dp(10)
         }
-        row.addView(TextView(this).apply {
-            text = "${entry.nickname}\n→ " + if (entry.found) entry.contactName else "${entry.contactName} (kontak tidak ditemukan)"
-            textSize = 16f
-            setTextColor(if (entry.found) Color.WHITE else Color.parseColor("#F4A338"))
+        row.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(entry.nickname, 17f, Ui.TEXT, bold = true))
+            addView(label(
+                "→ " + if (entry.found) entry.contactName else "${entry.contactName} (kontak tidak ditemukan)",
+                13.5f, if (entry.found) Ui.ACCENT else Ui.WARN
+            ))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        row.addView(Button(this).apply {
-            text = "Ubah"
-            setOnClickListener { showForm(entry) }
-        })
-        row.addView(Button(this).apply {
-            text = "Hapus"
-            setOnClickListener {
+        row.addView(action("Ubah", Ui.ACCENT) { showForm(entry) })
+        row.addView(action("Hapus", Ui.DANGER) {
+            run {
                 AlertDialog.Builder(this@NicknamesActivity)
                     .setMessage("Hapus nama panggilan \"${entry.nickname}\"?")
                     .setPositiveButton("Hapus") { _, _ ->
@@ -157,9 +156,14 @@ class NicknamesActivity : Activity() {
             .show()
     }
 
-    private fun note(text: String) = TextView(this).apply {
-        this.text = text
-        setTextColor(Color.parseColor("#8FA3B8"))
+    private fun action(text: String, color: Int, onClick: () -> Unit) = label(text, 13.5f, color, bold = true).apply {
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        background = Ui.ripple(null, Ui.round(Color.WHITE, dpf(12)))
+        isClickable = true
+        setOnClickListener { onClick() }
+    }
+
+    private fun note(text: String) = label(text, 13.5f, Ui.MUTED).apply {
         setPadding(0, dp(16), 0, 0)
     }
 

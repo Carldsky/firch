@@ -1,12 +1,14 @@
 package com.firch.agent
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,101 +16,77 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.speech.SpeechRecognizer
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.firch.agent.Ui.background
+import com.firch.agent.Ui.card
+import com.firch.agent.Ui.divider
+import com.firch.agent.Ui.dp
+import com.firch.agent.Ui.dpf
+import com.firch.agent.Ui.label
+import com.firch.agent.Ui.pill
+import com.firch.agent.Ui.row
+import com.firch.agent.Ui.styleWindow
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
-/** Layar kendali Firch: nyalakan/matikan, berikan izin, dan lihat apa yang didengar. */
+/** Layar kendali Firch: tombol nyala/mati, pengaturan yang perlu, pengingat, dan percakapan terakhir. */
 class MainActivity : Activity() {
 
-    private lateinit var statusView: TextView
-    private lateinit var toggleButton: Button
-    private lateinit var overlayButton: Button
-    private lateinit var batteryButton: Button
-    private lateinit var updateButton: Button
-    private lateinit var waAutoButton: Button
-    private lateinit var waReadButton: Button
-    private lateinit var announceModeButton: Button
+    private lateinit var root: LinearLayout
+    private lateinit var power: FrameLayout
+    private lateinit var powerCircle: LinearLayout
+    private lateinit var powerIcon: TextView
+    private lateinit var powerHint: TextView
+    private lateinit var ring: View
+    private lateinit var statusPill: TextView
+    private lateinit var quietChip: TextView
+    private lateinit var chatList: LinearLayout
+    private lateinit var chatToggle: TextView
+    private lateinit var setupCard: LinearLayout
+    private lateinit var overlayRow: Ui.Row
+    private lateinit var batteryRow: Ui.Row
+    private lateinit var waAutoRow: Ui.Row
+    private lateinit var waReadRow: Ui.Row
+    private lateinit var reminderList: LinearLayout
+    private lateinit var announceRow: Ui.Row
+    private lateinit var quietRow: Ui.Row
+    private lateinit var updateRow: Ui.Row
+    private var pulse: ValueAnimator? = null
+    private var chatExpanded = false
     private var latest: Updater.Release? = null
     private var updating = false
-    private lateinit var logView: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = dp(20)
-        val accent = Color.parseColor("#38C6F4")
+        styleWindow()
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad * 2, pad, pad)
-            setBackgroundColor(Color.parseColor("#0B1622"))
+            setPadding(dp(18), dp(28), dp(18), dp(28))
         }
-        root.addView(TextView(this).apply {
-            text = "FIRCH"
-            textSize = 36f
-            setTextColor(accent)
-            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-            letterSpacing = 0.3f
-            gravity = Gravity.CENTER
-        })
-        statusView = TextView(this).apply {
-            textSize = 16f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(20))
-        }
-        root.addView(statusView)
+        root.addView(header())
+        root.addView(hero())
+        root.addView(chatCard())
+        setupCard = setupCard()
+        root.addView(setupCard)
+        root.addView(remindersCard())
+        root.addView(settingsCard())
+        root.addView(examplesCard())
 
-        toggleButton = button { if (FirchService.running) stopFirch() else startFirch() }
-        overlayButton = button {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-        }.apply { text = "Izinkan membuka aplikasi lain" }
-        batteryButton = button {
-            @Suppress("BatteryLife")
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
-        }.apply { text = "Jangan dihentikan penghemat baterai" }
-        root.addView(toggleButton)
-        root.addView(overlayButton)
-        root.addView(batteryButton)
-        waAutoButton = button {
-            toast("Pilih \"Firch: telepon WA otomatis\" lalu aktifkan")
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }.apply { text = "Aktifkan telepon WA otomatis" }
-        root.addView(waAutoButton)
-        waReadButton = button {
-            toast("Pilih \"Firch\" lalu izinkan akses notifikasi")
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }.apply { text = "Aktifkan baca pesan WA" }
-        root.addView(waReadButton)
-        announceModeButton = button {
-            val modes = WhatsappListener.Mode.values()
-            val next = modes[(WhatsappListener.mode(this).ordinal + 1) % modes.size]
-            WhatsappListener.setMode(this, next)
-            render()
-        }
-        root.addView(announceModeButton)
-        root.addView(button { startActivity(Intent(this, NicknamesActivity::class.java)) }.apply { text = "Nama panggilan kontak" })
-        updateButton = button { onUpdateClicked() }
-        root.addView(updateButton)
-
-        root.addView(TextView(this).apply {
-            text = "Contoh: \"Hello Firch\" → \"Yes sir, can I help you?\" → \"buka YouTube\", \"jam berapa\", " +
-                "\"nyalakan senter\", \"telpon ayang di WA\", \"text to sayang i love you\", \"putar lagu tulus di spotify\", \"alarm jam 6 pagi\", \"baterai\", \"cari resep nasi goreng\", \"berhenti\"."
-            setTextColor(Color.parseColor("#8FA3B8"))
-            textSize = 13f
-            setPadding(0, dp(16), 0, dp(8))
+        setContentView(ScrollView(this).apply {
+            background = background()
+            isFillViewport = true
+            addView(root)
         })
-        logView = TextView(this).apply {
-            setTextColor(Color.parseColor("#C9D6E3"))
-            typeface = Typeface.MONOSPACE
-            textSize = 12f
-        }
-        root.addView(ScrollView(this).apply { addView(logView) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        setContentView(root)
 
         requestBasicPermissions()
         checkForUpdate(silent = true)
@@ -128,28 +106,337 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         FirchBus.listener = null
+        pulse?.cancel()
+        pulse = null
         super.onPause()
     }
 
+    // ---- Bagian layar ----
+
+    private fun header() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)
+            addView(label("FIRCH", 28f, Ui.ACCENT).apply {
+                typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+                letterSpacing = 0.25f
+            })
+            addView(label(greetingLine(), 13f, Ui.MUTED))
+        })
+        addView(label("v${BuildConfig.VERSION_NAME}", 12f, Ui.MUTED, bold = true).apply {
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            background = Ui.round(Ui.CARD, dpf(50), Ui.CARD_STROKE, dp(1))
+        })
+    }
+
+    private fun greetingLine(): String {
+        val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val part = when (h) {
+            in 4..10 -> "Selamat pagi"
+            in 11..14 -> "Selamat siang"
+            in 15..17 -> "Selamat sore"
+            else -> "Selamat malam"
+        }
+        return "$part · asisten suaramu"
+    }
+
+    private fun hero(): View {
+        val size = dp(168)
+        ring = View(this).apply {
+            background = Ui.oval(Color.TRANSPARENT, Ui.ACCENT, dp(3))
+            alpha = 0f
+        }
+        powerIcon = label("🎙", 46f).apply { gravity = Gravity.CENTER }
+        powerHint = label("", 13f, Color.WHITE, bold = true).apply { gravity = Gravity.CENTER }
+        powerCircle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(powerIcon)
+            addView(powerHint)
+            isClickable = true
+            setOnClickListener { if (FirchService.running) stopFirch() else startFirch() }
+            elevation = dpf(10)
+        }
+        power = FrameLayout(this).apply {
+            addView(ring, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            addView(powerCircle, FrameLayout.LayoutParams(size, size, Gravity.CENTER))
+            layoutParams = LinearLayout.LayoutParams(dp(230), dp(230)).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        statusPill = pill("", Ui.TEXT, Ui.CARD)
+        quietChip = pill("", Ui.WARN, Color.argb(40, 255, 181, 71)).apply {
+            isClickable = true
+            setOnClickListener {
+                Prefs.setQuietUntil(this@MainActivity, 0L)
+                toast("Mode jangan ganggu dimatikan")
+                render()
+            }
+        }
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(10), 0, dp(4))
+            addView(power)
+            addView(statusPill, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(quietChip, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
+    }
+
+    private fun chatCard() = card("Percakapan").apply {
+        chatList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        addView(chatList)
+        chatToggle = label("", 13f, Ui.ACCENT, bold = true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(2))
+            setOnClickListener {
+                chatExpanded = !chatExpanded
+                render()
+            }
+        }
+        addView(chatToggle)
+    }
+
+    private fun setupCard() = card("Perlu diatur").apply {
+        overlayRow = row("🪟", "Tampil di atas aplikasi lain", "Supaya Firch bisa membuka aplikasi") {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+        batteryRow = row("🔋", "Abaikan penghemat baterai", "Supaya Firch tidak dihentikan di latar") {
+            @Suppress("BatteryLife")
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+        }
+        waAutoRow = row("📞", "Telepon & kirim WA otomatis", "Aksesibilitas: \"Firch: telepon WA otomatis\"") {
+            toast("Pilih \"Firch: telepon WA otomatis\" lalu aktifkan")
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        waReadRow = row("💬", "Bacakan pesan WA", "Izinkan akses notifikasi untuk Firch") {
+            toast("Pilih \"Firch\" lalu izinkan akses notifikasi")
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
+        listOf(overlayRow, batteryRow, waAutoRow, waReadRow).forEach { addView(it.view) }
+    }
+
+    private fun remindersCard() = card("Pengingat").apply {
+        reminderList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        addView(reminderList)
+    }
+
+    private fun settingsCard() = card("Pengaturan").apply {
+        addView(row("💞", "Nama panggilan kontak", "\"babe\" → Sayang, \"mama\" → Ibu, …") {
+            startActivity(Intent(this@MainActivity, NicknamesActivity::class.java))
+        }.view)
+        announceRow = row("🔔", "Pesan WA yang dibacakan", "", trailing = "Ganti") {
+            val modes = WhatsappListener.Mode.values()
+            val next = modes[(WhatsappListener.mode(this@MainActivity).ordinal + 1) % modes.size]
+            WhatsappListener.setMode(this@MainActivity, next)
+            render()
+        }
+        addView(announceRow.view)
+        quietRow = row("🌙", "Jangan ganggu", "", trailing = "") {
+            if (Prefs.isQuiet(this@MainActivity)) Prefs.setQuietUntil(this@MainActivity, 0L)
+            else Prefs.setQuietUntil(this@MainActivity, System.currentTimeMillis() + 60 * 60_000L)
+            render()
+        }
+        addView(quietRow.view)
+        addView(row("🗣", "Suara Firch", "Pasang suara Bahasa Indonesia / pilih suara yang lebih natural") {
+            val tts = Intent("com.android.settings.TTS_SETTINGS")
+            runCatching { startActivity(tts) }.onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        }.view)
+        updateRow = row("⬇", "Pembaruan", "", trailing = "") { onUpdateClicked() }
+        addView(updateRow.view)
+    }
+
+    private fun examplesCard() = card("Coba bilang").apply {
+        val examples = listOf(
+            "Firch, buka WhatsApp",
+            "Telpon sayang di WA",
+            "Kirim pesan ke sayang aku kangen",
+            "Putar lagu Tulus di Spotify",
+            "Ingatkan aku minum obat jam 8",
+            "Ingetin aku angkat jemuran 30 menit lagi",
+            "Jangan ganggu sejam",
+            "Alarm jam 6 pagi",
+            "Remind me to call mom in 10 minutes",
+            "What time is it?"
+        )
+        examples.forEach { ex ->
+            addView(label("“$ex”", 14f, Ui.TEXT).apply { setPadding(0, dp(5), 0, dp(5)) })
+        }
+        addView(label("Firch menjawab dengan bahasa yang kamu pakai.", 12f, Ui.MUTED).apply { setPadding(0, dp(8), 0, 0) })
+    }
+
+    // ---- Isi layar ----
+
     private fun render() {
-        statusView.text = FirchBus.status
-        toggleButton.text = if (FirchService.running) "Matikan Firch" else "Aktifkan Firch"
-        overlayButton.visibility = if (Settings.canDrawOverlays(this)) android.view.View.GONE else android.view.View.VISIBLE
+        val running = FirchService.running
+        val status = FirchBus.status
+
+        // Tombol bulat besar.
+        powerCircle.background = Ui.ripple(
+            if (running) GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.ACCENT, Ui.ACCENT2)).apply {
+                shape = GradientDrawable.OVAL
+            } else Ui.oval(Ui.CARD, Ui.CARD_STROKE, dp(2)),
+            Ui.oval(Color.WHITE)
+        )
+        powerIcon.alpha = if (running) 1f else 0.55f
+        powerHint.text = if (running) "Ketuk untuk matikan" else "Ketuk untuk aktifkan"
+        powerHint.setTextColor(if (running) Color.WHITE else Ui.MUTED)
+        if (running && pulse == null) {
+            pulse = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 1800
+                repeatCount = ValueAnimator.INFINITE
+                addUpdateListener {
+                    val f = it.animatedValue as Float
+                    ring.scaleX = 1f + 0.32f * f
+                    ring.scaleY = 1f + 0.32f * f
+                    ring.alpha = 0.8f * (1f - f)
+                }
+                start()
+            }
+        } else if (!running) {
+            pulse?.cancel()
+            pulse = null
+            ring.alpha = 0f
+        }
+
+        val dot = when {
+            !running -> Ui.MUTED
+            status.startsWith("Mendengarkan") || status.startsWith("Menunggu jawaban") -> Ui.GOOD
+            status.startsWith("Tidak ada internet") -> Ui.DANGER
+            else -> Ui.ACCENT
+        }
+        statusPill.text = "●  " + (if (running) status else "Firch sedang mati")
+        statusPill.setTextColor(dot)
+
+        val quiet = Prefs.isQuiet(this)
+        val quietUntil = clock(Prefs.quietUntil(this))
+        quietChip.visibility = if (quiet) View.VISIBLE else View.GONE
+        quietChip.text = "🌙  Jangan ganggu sampai $quietUntil  ·  matikan"
+
+        renderChat()
+
+        // Pengaturan yang belum diberikan.
         val pm = getSystemService(PowerManager::class.java)
-        batteryButton.visibility =
-            if (pm.isIgnoringBatteryOptimizations(packageName)) android.view.View.GONE else android.view.View.VISIBLE
-        logView.text = FirchBus.log.joinToString("\n")
         val canRead = WhatsappListener.isEnabled(this)
-        waReadButton.visibility = if (canRead) android.view.View.GONE else android.view.View.VISIBLE
-        announceModeButton.visibility = if (canRead) android.view.View.VISIBLE else android.view.View.GONE
-        announceModeButton.text = "Bacakan pesan WA: " + WhatsappListener.mode(this).label
-        waAutoButton.visibility =
-            if (FirchAccessibility.isEnabled(this)) android.view.View.GONE else android.view.View.VISIBLE
+        overlayRow.view.visibility = if (Settings.canDrawOverlays(this)) View.GONE else View.VISIBLE
+        batteryRow.view.visibility = if (pm.isIgnoringBatteryOptimizations(packageName)) View.GONE else View.VISIBLE
+        waAutoRow.view.visibility = if (FirchAccessibility.isEnabled(this)) View.GONE else View.VISIBLE
+        waReadRow.view.visibility = if (canRead) View.GONE else View.VISIBLE
+        setupCard.visibility =
+            if (listOf(overlayRow, batteryRow, waAutoRow, waReadRow).any { it.view.visibility == View.VISIBLE }) View.VISIBLE
+            else View.GONE
+
+        renderReminders()
+
+        announceRow.view.visibility = if (canRead) View.VISIBLE else View.GONE
+        announceRow.subtitle.text = WhatsappListener.mode(this).label
+        announceRow.subtitle.visibility = View.VISIBLE
+        quietRow.subtitle.text = if (quiet) "Aktif sampai $quietUntil · ketuk untuk matikan" else "Mati · ketuk untuk 1 jam"
+        quietRow.subtitle.visibility = View.VISIBLE
+        quietRow.trailing.text = if (quiet) "ON" else "OFF"
+        quietRow.trailing.setTextColor(if (quiet) Ui.WARN else Ui.MUTED)
+
         if (!updating) {
             val newer = latest
-            updateButton.text = if (newer != null) "Perbarui ke v${newer.version}"
-            else "Cek pembaruan (v${BuildConfig.VERSION_NAME})"
+            updateRow.subtitle.text = if (newer != null) "Versi baru v${newer.version} tersedia" else "Versi v${BuildConfig.VERSION_NAME} · ketuk untuk cek"
+            updateRow.subtitle.visibility = View.VISIBLE
+            updateRow.trailing.text = if (newer != null) "Perbarui" else ""
         }
+    }
+
+    private enum class Who { USER, FIRCH, SYSTEM }
+
+    /** Log Firch sebagai gelembung chat: kamu di kanan, Firch di kiri, catatan sistem di tengah. */
+    private fun renderChat() {
+        chatList.removeAllViews()
+        val all = FirchBus.log
+        val shown = all.take(if (chatExpanded) 60 else 8).reversed()
+        if (shown.isEmpty()) {
+            chatList.addView(label("Belum ada percakapan. Aktifkan Firch lalu panggil \"Firch\".", 13f, Ui.MUTED).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(12), 0, dp(12))
+            })
+        }
+        for (line in shown) {
+            val time = line.substringBefore("  ")
+            val text = line.substringAfter("  ")
+            val userPrefixes = listOf("Perintah: ", "Lanjut: ", "Jawaban: ", "Terdengar: ")
+            val (who, body) = when {
+                text.startsWith("Firch: ") -> Who.FIRCH to text.removePrefix("Firch: ")
+                userPrefixes.any { text.startsWith(it) } -> Who.USER to text.substringAfter(": ")
+                else -> Who.SYSTEM to text
+            }
+            chatList.addView(bubble(time.take(5), body, who))
+        }
+        chatToggle.visibility = if (all.size > 8) View.VISIBLE else View.GONE
+        chatToggle.text = if (chatExpanded) "Ringkas" else "Lihat semua (${all.size})"
+    }
+
+    private fun bubble(time: String, text: String, who: Who): View {
+        if (who == Who.SYSTEM) {
+            return label("$text · $time", 11.5f, Ui.MUTED).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(4), dp(12), dp(4))
+                layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+            }
+        }
+        val r = dpf(18)
+        val small = dpf(5)
+        val mine = who == Who.USER
+        val shape = (if (mine) GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.ACCENT, Ui.ACCENT2))
+        else GradientDrawable().apply { setColor(Ui.FIRCH_BUBBLE) }).apply {
+            cornerRadii = if (mine) floatArrayOf(r, r, r, r, small, small, r, r) else floatArrayOf(r, r, r, r, r, r, small, small)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape
+            setPadding(dp(14), dp(9), dp(14), dp(7))
+            addView(label(text, 14.5f, Color.WHITE).apply { maxWidth = (resources.displayMetrics.widthPixels * 0.62).toInt() })
+            addView(label(time, 10.5f, if (mine) Color.argb(190, 255, 255, 255) else Ui.MUTED).apply {
+                gravity = if (mine) Gravity.END else Gravity.START
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        return LinearLayout(this).apply {
+            gravity = if (mine) Gravity.END else Gravity.START
+            setPadding(0, dp(4), 0, dp(4))
+            addView(content, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+    }
+
+    private fun renderReminders() {
+        reminderList.removeAllViews()
+        val items = Reminders.all(this)
+        if (items.isEmpty()) {
+            reminderList.addView(label("Belum ada. Coba bilang: \"ingatkan aku minum obat jam 8\".", 13f, Ui.MUTED).apply {
+                setPadding(0, dp(6), 0, dp(6))
+            })
+            return
+        }
+        items.forEachIndexed { i, item ->
+            if (i > 0) reminderList.addView(divider())
+            val r = row("⏰", item.text.replaceFirstChar { it.uppercase() }, whenText(item.at), trailing = "✕") {
+                Reminders.remove(this, item.id)
+                toast("Pengingat dihapus")
+            }
+            r.trailing.setTextColor(Ui.DANGER)
+            reminderList.addView(r.view)
+        }
+    }
+
+    private fun clock(at: Long) = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
+
+    private fun whenText(at: Long): String {
+        val c = Calendar.getInstance().apply { timeInMillis = at }
+        val today = Calendar.getInstance()
+        val days = c.get(Calendar.DAY_OF_YEAR) - today.get(Calendar.DAY_OF_YEAR) +
+            365 * (c.get(Calendar.YEAR) - today.get(Calendar.YEAR))
+        val day = when (days) {
+            0 -> "Hari ini"
+            1 -> "Besok"
+            else -> SimpleDateFormat("EEE, d MMM", Locale("id", "ID")).format(Date(at))
+        }
+        return "$day, ${clock(at)}"
     }
 
     // ---- Pembaruan ----
@@ -192,9 +479,9 @@ class MainActivity : Activity() {
         Thread {
             val result = runCatching {
                 val apk = Updater.download(this, release) { percent ->
-                    if (percent >= 0) runOnUiThread { updateButton.text = "Mengunduh v${release.version}… $percent%" }
+                    if (percent >= 0) runOnUiThread { updateRow.subtitle.text = "Mengunduh v${release.version}… $percent%" }
                 }
-                runOnUiThread { updateButton.text = "Memasang…" }
+                runOnUiThread { updateRow.subtitle.text = "Memasang…" }
                 Updater.install(this, apk)
             }
             runOnUiThread {
@@ -220,7 +507,7 @@ class MainActivity : Activity() {
 
     private fun setUpdating(text: String) {
         updating = true
-        updateButton.text = text
+        updateRow.subtitle.text = text
     }
 
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
@@ -239,12 +526,12 @@ class MainActivity : Activity() {
             Toast.makeText(this, "Tanpa izin \"tampil di atas aplikasi lain\", Firch tidak bisa membuka aplikasi", Toast.LENGTH_LONG).show()
         }
         startForegroundService(Intent(this, FirchService::class.java))
-        statusView.postDelayed({ render() }, 300)
+        root.postDelayed({ render() }, 300)
     }
 
     private fun stopFirch() {
         startService(Intent(this, FirchService::class.java).setAction(FirchService.ACTION_STOP))
-        statusView.postDelayed({ render() }, 300)
+        root.postDelayed({ render() }, 300)
     }
 
     private fun requestBasicPermissions() {
@@ -256,10 +543,4 @@ class MainActivity : Activity() {
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
     }
 
-    private fun button(onClick: () -> Unit) = Button(this).apply {
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) }
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 }

@@ -32,6 +32,9 @@ object FirchBus {
         notifyListener()
     }
 
+    /** Data lain berubah (pengingat, mode jangan ganggu): segarkan layar. */
+    fun changed() = notifyListener()
+
     private fun notifyListener() {
         main.post { listener?.invoke() }
     }
