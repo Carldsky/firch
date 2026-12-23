@@ -136,7 +136,15 @@ class NicknamesActivity : Activity() {
                 val contact = contacts.findByName(nameField.text.toString())
                 when {
                     nick.isEmpty() -> toast("Nama panggilan masih kosong")
-                    contact == null -> toast("Kontak \"${nameField.text}\" tidak ditemukan")
+                    contact == null -> AlertDialog.Builder(this)
+                        .setTitle("Kontak \"${nameField.text}\" tidak ditemukan")
+                        .setMessage(
+                            contacts.diagnose(nameField.text.toString()) + ".\n\n" +
+                                "Firch hanya bisa membaca kontak di aplikasi Kontak HP. Kontak yang disimpan " +
+                                "\"hanya di WhatsApp\" tidak terlihat oleh Firch."
+                        )
+                        .setPositiveButton("OK", null)
+                        .show()
                     else -> {
                         if (entry != null && entry.nickname != nick) contacts.removeNickname(entry.nickname)
                         contacts.setNickname(nick, contact)

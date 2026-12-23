@@ -205,7 +205,10 @@ class CommandHandler(private val context: Context) {
         val name = words.filter { it !in callVerbs && it !in waWords && it !in callFillers }.joinToString(" ")
         if (name.isEmpty()) return Reply("Who should I call, sir?")
         if (!contacts.hasPermission) return Reply("I need permission to read your contacts. Please open Firch, sir.")
-        val contact = contacts.find(name) ?: return Reply("I couldn't find $name in your contacts, sir.")
+        val contact = contacts.find(name) ?: run {
+            FirchBus.log("Kontak \"$name\" tidak ditemukan. " + contacts.diagnose(name))
+            return Reply("I couldn't find $name in your contacts, sir.")
+        }
         val number = contact.numbers.firstOrNull() ?: return Reply("${contact.spokenName} has no phone number, sir.")
 
         if (!viaWa) return phoneCall(number, contact.spokenName)

@@ -92,6 +92,21 @@ class Contacts(private val context: Context) {
         return bestMatch(contacts, target)
     }
 
+    /** Keterangan saat kontak tidak ditemukan: berapa kontak yang terbaca dan nama yang paling mirip. */
+    fun diagnose(name: String): String {
+        val contacts = all()
+        val withoutNumber = countAllContacts() - contacts.size
+        val target = normalize(name)
+        val similar = contacts.sortedBy { score(normalize(it.name), target) }.take(3).joinToString(", ") { it.name }
+        return "Firch membaca ${contacts.size} kontak bernomor" +
+            (if (withoutNumber > 0) " (+$withoutNumber tanpa nomor)" else "") +
+            (if (similar.isNotEmpty()) ". Paling mirip: $similar" else "")
+    }
+
+    private fun countAllContacts(): Int =
+        context.contentResolver.query(ContactsContract.Contacts.CONTENT_URI, arrayOf(ContactsContract.Contacts._ID), null, null, null)
+            ?.use { it.count } ?: 0
+
     /** Mencari kontak dari nama yang diketik (dipakai saat membuat nama panggilan). */
     fun findByName(name: String): Contact? = bestMatch(all(), normalize(name))
 
