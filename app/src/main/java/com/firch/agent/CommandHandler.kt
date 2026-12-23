@@ -511,8 +511,14 @@ class CommandHandler(private val context: Context) {
     private fun openApp(name: String): Reply {
         remember { s -> openApp(s) }
         if (cleanAppName(name).isEmpty()) return followUp("Which app should I open, sir?") { ans -> openApp(ans) }
-        val app = findApp(name, strict = false)
-            ?: return Reply("I couldn't find an app called ${cleanAppName(name)}, sir.")
+        val app = findApp(name, strict = false) ?: run {
+            val wanted = cleanAppName(name).replace(" ", "")
+            val similar = installedApps()
+                .sortedBy { (label, _) -> score(label.lowercase().replace(" ", ""), wanted) }
+                .take(3).joinToString(", ") { it.first }
+            FirchBus.log("Aplikasi \"${cleanAppName(name)}\" tidak ditemukan. Paling mirip: $similar")
+            return Reply("I couldn't find an app called ${cleanAppName(name)}, sir.")
+        }
         return ask("Open ${app.first}?") { launch(app) }
     }
 
@@ -520,6 +526,14 @@ class CommandHandler(private val context: Context) {
         val intent = context.packageManager.getLaunchIntentForPackage(app.second)
             ?: return Reply("I couldn't open ${app.first}, sir.")
         return if (start(intent)) Reply("Opening ${app.first}.") else Reply("I couldn't open ${app.first}, sir.")
+    }
+
+    /** Semua aplikasi yang bisa dibuka (punya ikon di layar utama): (nama, package). */
+    private fun installedApps(): List<Pair<String, String>> {
+        val pm = context.packageManager
+        return pm.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
+        ).map { it.loadLabel(pm).toString() to it.activityInfo.packageName }.distinctBy { it.second }
     }
 
     private fun cleanAppName(name: String): String =
@@ -532,10 +546,7 @@ class CommandHandler(private val context: Context) {
     private fun findApp(name: String, strict: Boolean): Pair<String, String>? {
         val wanted = cleanAppName(name)
         if (wanted.isEmpty() || (strict && wanted.split(" ").size > 2)) return null
-        val pm = context.packageManager
-        val apps = pm.queryIntentActivities(
-            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), PackageManager.MATCH_ALL
-        ).map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+        val apps = installedApps()
 
         val candidates = (aliases[wanted.replace(" ", "")] ?: emptyList()) + wanted
         for (candidate in candidates) {
