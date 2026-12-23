@@ -1,0 +1,39 @@
+package com.firch.agent
+
+/**
+ * Mengenali panggilan "Hello Firch" dari teks hasil pengenalan suara.
+ * Pengenal suara sering salah menulis "Firch", jadi beberapa ejaan yang mirip ikut diterima.
+ */
+object WakeWord {
+    /** Ejaan yang cukup dekat dengan "Firch" sehingga diterima tanpa sapaan. */
+    private val strongNames = setOf(
+        "firch", "ferch", "firc", "fierch", "virch", "pirch", "firsh", "fersh", "furch", "fyrch"
+    )
+
+    /** Kata biasa yang mirip "Firch": hanya diterima kalau didahului sapaan. */
+    private val weakNames = setOf(
+        "first", "fierce", "birch", "perch", "fitch", "fish", "fir", "fis", "fees", "furious",
+        "firs", "virus", "firts", "fist", "pir", "fresh", "fork", "porch", "church"
+    )
+
+    private val greetings = setOf("hello", "halo", "hallo", "helo", "hai", "hi", "hey", "hei", "ok", "oke", "okay")
+
+    fun normalize(text: String): String =
+        text.lowercase().replace(Regex("[^\\p{L}\\p{N}:. ]"), " ").replace(Regex("\\s+"), " ").trim()
+
+    /**
+     * Mengembalikan sisa kalimat setelah nama Firch (bisa kosong) jika panggilan terdeteksi,
+     * atau null jika tidak ada panggilan.
+     */
+    fun detect(text: String): String? {
+        val words = normalize(text).split(" ").filter { it.isNotEmpty() }
+        for (i in words.indices) {
+            val w = words[i]
+            val greeted = i > 0 && words[i - 1] in greetings
+            if (w in strongNames || (greeted && w in weakNames)) {
+                return words.drop(i + 1).joinToString(" ")
+            }
+        }
+        return null
+    }
+}

@@ -1,0 +1,288 @@
+package com.firch.agent
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.util.Locale
+
+/**
+ * Inti Firch: berjalan di latar belakang, terus mendengarkan "Hello Firch",
+ * menjawab "Yes sir, can I help you?", lalu mendengarkan dan menjalankan satu perintah.
+ */
+class FirchService : Service(), TextToSpeech.OnInitListener {
+
+    companion object {
+        const val ACTION_STOP = "com.firch.agent.STOP"
+        private const val CHANNEL_ID = "firch"
+        private const val NOTIFICATION_ID = 1
+        private const val LANGUAGE = "id-ID"
+
+        @Volatile
+        var running = false
+            private set
+    }
+
+    private enum class Mode { IDLE, WAKE, COMMAND, SPEAKING }
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var tts: TextToSpeech
+    private lateinit var commands: CommandHandler
+    private lateinit var audio: AudioManager
+    private var recognizer: SpeechRecognizer? = null
+    private var ttsReady = false
+    private var mode = Mode.IDLE
+    private var useDeviceLanguage = false
+    private var commandRetries = 0
+    private var mutedBeep = false
+    private var utteranceCounter = 0
+    private val pendingAfterSpeech = HashMap<String, () -> Unit>()
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        running = true
+        audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        commands = CommandHandler(this)
+        startInForeground()
+        tts = TextToSpeech(this, this)
+        // Jika mesin suara lambat siap, tetap mulai mendengarkan.
+        main.postDelayed({ if (mode == Mode.IDLE) listen(Mode.WAKE) }, 4000)
+        FirchBus.log("Firch dinyalakan")
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) stopSelf()
+        // Tidak dihidupkan ulang otomatis: Android melarang mikrofon dibuka dari latar belakang.
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        running = false
+        mode = Mode.IDLE
+        main.removeCallbacksAndMessages(null)
+        unmuteBeep()
+        recognizer?.destroy()
+        recognizer = null
+        tts.stop()
+        tts.shutdown()
+        FirchBus.setStatus("Mati")
+        FirchBus.log("Firch dimatikan")
+        super.onDestroy()
+    }
+
+    // ---- Suara keluar (TTS) ----
+
+    override fun onInit(status: Int) {
+        if (status != TextToSpeech.SUCCESS) {
+            FirchBus.log("Mesin suara (TTS) tidak tersedia")
+            if (mode == Mode.IDLE) listen(Mode.WAKE)
+            return
+        }
+        tts.language = Locale.US
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String) {}
+            override fun onDone(utteranceId: String) = finishSpeech(utteranceId)
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String) = finishSpeech(utteranceId)
+        })
+        ttsReady = true
+        if (mode == Mode.IDLE) say("Firch online.") { listen(Mode.WAKE) }
+    }
+
+    private fun say(text: String, then: () -> Unit) {
+        mode = Mode.SPEAKING
+        recognizer?.cancel()
+        unmuteBeep()
+        FirchBus.setStatus("Berbicara")
+        FirchBus.log("Firch: $text")
+        if (!ttsReady) {
+            then()
+            return
+        }
+        val id = "u${++utteranceCounter}"
+        pendingAfterSpeech[id] = then
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id)
+        // Cadangan jika TTS tidak pernah melapor selesai.
+        main.postDelayed({ finishSpeech(id) }, 4000L + text.length * 120L)
+    }
+
+    private fun finishSpeech(id: String) {
+        main.post {
+            val next = pendingAfterSpeech.remove(id) ?: return@post
+            if (running) next()
+        }
+    }
+
+    // ---- Suara masuk (pengenalan suara) ----
+
+    private fun listen(newMode: Mode) {
+        if (!running) return
+        mode = newMode
+        FirchBus.setStatus(if (newMode == Mode.WAKE) "Menunggu \"Hello Firch\"" else "Mendengarkan perintah")
+        if (newMode == Mode.WAKE) muteBeep() else unmuteBeep()
+
+        val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
+            it.setRecognitionListener(listener)
+            recognizer = it
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            if (!useDeviceLanguage) putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, newMode == Mode.WAKE)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+        }
+        try {
+            r.startListening(intent)
+        } catch (e: Exception) {
+            resetRecognizer()
+            relisten(1000)
+        }
+    }
+
+    private fun relisten(delayMs: Long) {
+        val target = if (mode == Mode.COMMAND) Mode.COMMAND else Mode.WAKE
+        main.postDelayed({ if (running && mode != Mode.SPEAKING) listen(target) }, delayMs)
+    }
+
+    private fun resetRecognizer() {
+        recognizer?.destroy()
+        recognizer = null
+    }
+
+    private val listener = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+
+        override fun onPartialResults(partialResults: Bundle?) {
+            // Bereaksi cepat begitu "Hello Firch" terdengar, tanpa menunggu kalimat selesai.
+            if (mode != Mode.WAKE) return
+            val texts = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
+            if (texts.any { WakeWord.detect(it) == "" }) {
+                recognizer?.cancel()
+                onWake(texts.first(), "")
+            }
+        }
+
+        override fun onResults(results: Bundle?) {
+            val texts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+            when (mode) {
+                Mode.WAKE -> {
+                    val hit = texts.firstNotNullOfOrNull { t -> WakeWord.detect(t)?.let { t to it } }
+                    if (hit != null) onWake(hit.first, hit.second) else relisten(150)
+                }
+                Mode.COMMAND -> onCommand(texts)
+                else -> {}
+            }
+        }
+
+        override fun onError(error: Int) {
+            if (mode == Mode.SPEAKING || mode == Mode.IDLE) return
+            when (error) {
+                SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
+                    FirchBus.log("Izin mikrofon belum diberikan")
+                    stopSelf()
+                }
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                    if (!useDeviceLanguage) FirchBus.log("Bahasa Indonesia tidak tersedia, memakai bahasa HP")
+                    useDeviceLanguage = true
+                    relisten(300)
+                }
+                SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER -> {
+                    FirchBus.setStatus("Tidak ada internet, mencoba lagi")
+                    relisten(3000)
+                }
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT -> {
+                    resetRecognizer()
+                    relisten(500)
+                }
+                else -> { // Tidak ada suara / tidak cocok: hal biasa saat menunggu.
+                    if (mode == Mode.COMMAND) onCommand(emptyList()) else relisten(150)
+                }
+            }
+        }
+    }
+
+    // ---- Alur percakapan ----
+
+    private fun onWake(heard: String, rest: String) {
+        FirchBus.log("Terdengar: $heard")
+        commandRetries = 0
+        if (rest.split(" ").count { it.length > 1 } >= 2) {
+            // "Hello Firch, buka YouTube" dalam satu kalimat: langsung kerjakan.
+            onCommand(listOf(rest))
+        } else {
+            say("Yes sir, can I help you?") { listen(Mode.COMMAND) }
+        }
+    }
+
+    private fun onCommand(texts: List<String>) {
+        if (texts.isEmpty()) {
+            if (commandRetries++ < 1) listen(Mode.COMMAND)
+            else say("I'll be here if you need me, sir.") { listen(Mode.WAKE) }
+            return
+        }
+        FirchBus.log("Perintah: ${texts.first()}")
+        val reply = commands.execute(texts)
+        say(reply.speech) { if (reply.stop) stopSelf() else listen(Mode.WAKE) }
+    }
+
+    // Bunyi "bip" pengenal suara diredam saat menunggu panggilan, kecuali ada musik/video yang sedang diputar.
+    private fun muteBeep() {
+        if (mutedBeep || audio.isMusicActive) return
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+        mutedBeep = true
+    }
+
+    private fun unmuteBeep() {
+        if (!mutedBeep) return
+        audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_UNMUTE, 0)
+        mutedBeep = false
+    }
+
+    // ---- Notifikasi latar belakang ----
+
+    private fun startInForeground() {
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Firch", NotificationManager.IMPORTANCE_LOW))
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, FirchService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_firch)
+            .setContentTitle("Firch aktif")
+            .setContentText("Katakan \"Hello Firch\"")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "Matikan", stop).build())
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+}
