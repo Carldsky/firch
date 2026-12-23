@@ -70,7 +70,11 @@ class CommandHandler(private val context: Context) {
     /** Firch bertanya dulu; [action] baru dijalankan setelah dijawab "ya". */
     private fun ask(question: String, action: () -> Reply) = Reply(question, pending = action)
 
-    private fun handle(text: String): Reply? {
+    private fun handle(raw: String): Reply? {
+        // Kalimat bebas → bentuk inti: "can you send a msg to sayang tell her i love you" → "send a msg to sayang …"
+        val text = Phrases.simplify(raw)
+        if (text.isEmpty()) return null
+        if (text != raw) FirchBus.log("Dipahami: $text")
         val words = text.split(" ")
         fun has(vararg keys: String) = keys.any { k -> if (k.contains(" ")) text.contains(k) else k in words }
 
@@ -94,7 +98,7 @@ class CommandHandler(private val context: Context) {
             has("youtube") -> youtube(text)
             // "telpon ayang di wa", "call my babe from whatsapp", "vc ayang", "telepon 0812…"
             // "text to sayang i love you", "kirim pesan ke sayang aku kangen"
-            words.first() in messageStarts -> sendMessage(words)
+            words.first() in messageStarts && words.getOrNull(1) !in setOf("me", "aku", "saya", "gue", "gw") -> sendMessage(words)
             // Kontrol musik yang sedang diputar.
             has("pause", "jeda", "stop music", "stop musik", "hentikan musik", "hentikan lagu", "matikan musik", "matikan lagu") ->
                 ask("Pause the music?") { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, "Paused.") }
@@ -217,7 +221,9 @@ class CommandHandler(private val context: Context) {
     // ---- Musik ----
 
     private val playVerbs = setOf("putar", "putarkan", "puter", "puterin", "play", "setel", "setelin", "mainkan", "nyetel")
-    private val songWords = setOf("lagu", "song", "music", "musik", "the", "a", "dong", "tolong", "coba", "aku", "saya", "me")
+    private val songWords = setOf(
+        "lagu", "lagunya", "song", "songs", "music", "musik", "the", "a", "some", "dong", "tolong", "coba", "aku", "saya", "me"
+    )
     private val trailingWords = setOf("di", "on", "pakai", "pake", "lewat", "via", "in", "with", "using", "dong", "ya", "app", "aplikasi")
 
     private data class MusicApp(val name: String, val pkg: String)
@@ -286,7 +292,7 @@ class CommandHandler(private val context: Context) {
     private val callFillers = setOf(
         "di", "via", "lewat", "pakai", "pake", "on", "from", "with", "using", "by", "in", "ke", "dengan", "to", "make", "a",
         "the", "my", "video", "voice", "dong", "tolong", "please", "coba", "firch", "sir", "yo", "bro", "aku", "saya", "ku",
-        "gue", "gw", "ya", "deh", "sekarang", "now"
+        "gue", "gw", "ya", "deh", "sekarang", "now", "give", "beri", "kasih", "an", "phone", "quick"
     )
 
     private fun call(words: List<String>): Reply {
@@ -332,11 +338,20 @@ class CommandHandler(private val context: Context) {
         else Reply("${contact.spokenName} is not on WhatsApp in your contacts, sir.")
     }
 
-    private val messageStarts = setOf("text", "chat", "message", "pesan", "kirim", "send", "sms", "kirimin", "kirimkan")
-    private val messageLead = messageStarts + setOf(
-        "a", "pesan", "message", "wa", "whatsapp", "to", "ke", "untuk", "buat", "my", "the", "on", "di", "lewat", "via"
+    private val messageStarts = setOf(
+        "text", "chat", "message", "msg", "pesan", "kirim", "send", "sms", "kirimin", "kirimkan", "tell", "bilang",
+        "bilangin", "kabari", "kabarin", "kasih", "write", "tulis"
     )
-    private val messageSeparators = setOf("saying", "that", "bilang", "isinya", "pesannya", "katakan", "says")
+    private val messageLead = messageStarts + setOf(
+        "a", "an", "pesan", "message", "msg", "massage", "wa", "whatsapp", "to", "ke", "untuk", "buat", "my", "the", "on",
+        "di", "lewat", "via", "tau", "tahu", "sama", "pada", "kepada", "sebuah"
+    )
+    /** Kata penyambung antara nama dan isi pesan: "… sayang and tell her i love you". */
+    private val messageSeparators = setOf(
+        "saying", "say", "says", "that", "and", "dan", "tell", "her", "him", "them", "bilang", "bilangin", "isinya",
+        "pesannya", "katakan", "bahwa", "kalau", "kalo", "a", "an", "message", "msg", "pesan", "on", "via", "lewat",
+        "wa", "whatsapp", "di", "with", "dengan"
+    )
 
     /** "text to sayang i love you": nama kontak di depan, sisanya isi pesan. */
     private fun sendMessage(words: List<String>): Reply {
