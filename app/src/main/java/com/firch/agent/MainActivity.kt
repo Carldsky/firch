@@ -238,7 +238,7 @@ class MainActivity : Activity() {
             render()
         }
         addView(quietRow.view)
-        addView(row("🗣", "Suara Firch", "Pasang suara Bahasa Indonesia / pilih suara yang lebih natural") {
+        addView(row("🗣", "Suara Firch", "Pilih suara yang lebih natural") {
             val tts = Intent("com.android.settings.TTS_SETTINGS")
             runCatching { startActivity(tts) }.onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }.view)
@@ -250,7 +250,8 @@ class MainActivity : Activity() {
         val examples = listOf(
             "Firch, buka WhatsApp",
             "Telpon sayang di WA",
-            "Kirim pesan ke sayang aku kangen",
+            "Buka chat sayang",
+            "Kirim pesan aku kangen (ke chat yang terbuka)",
             "Putar lagu Tulus di Spotify",
             "Ingatkan aku minum obat jam 8",
             "Ingetin aku angkat jemuran 30 menit lagi",
@@ -262,7 +263,9 @@ class MainActivity : Activity() {
         examples.forEach { ex ->
             addView(label("“$ex”", 14f, Ui.TEXT).apply { setPadding(0, dp(5), 0, dp(5)) })
         }
-        addView(label("Firch menjawab dengan bahasa yang kamu pakai.", 12f, Ui.MUTED).apply { setPadding(0, dp(8), 0, 0) })
+        addView(label("Setelah membuka chat seseorang, cukup bilang \"kirim pesan …\" tanpa menyebut namanya lagi.", 12f, Ui.MUTED).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
     }
 
     // ---- Isi layar ----

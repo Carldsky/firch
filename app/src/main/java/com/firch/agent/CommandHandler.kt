@@ -190,7 +190,9 @@ class CommandHandler(private val context: Context) {
             has("youtube") -> youtube(text)
             // "telpon ayang di wa", "call my babe from whatsapp", "vc ayang", "telepon 0812…"
             // "text to sayang i love you", "kirim pesan ke sayang aku kangen"
-            words.first() in messageStarts && words.getOrNull(1) !in setOf("me", "aku", "saya", "gue", "gw") -> sendMessage(words)
+            // Chat sedang terbuka: "bilang aku kangen" langsung ke orang itu.
+            words.first() in messageStarts && (activeChat() != null || words.getOrNull(1) !in setOf("me", "aku", "saya", "gue", "gw")) ->
+                sendMessage(words)
             // Kontrol musik yang sedang diputar.
             has("pause", "jeda", "stop music", "stop musik", "hentikan musik", "hentikan lagu", "matikan musik", "matikan lagu") ->
                 ask(t("Pause the music?", "Jeda musiknya?")) { mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, t("Paused.", "Dijeda.")) }
@@ -528,6 +530,13 @@ class CommandHandler(private val context: Context) {
         val name = words.filter { it !in callVerbs && it !in waWords && it !in callFillers }.joinToString(" ")
         val extra = (if (video) listOf("video") else emptyList()) + (if (viaWa) listOf("whatsapp") else emptyList())
         remember { s -> call(listOf("call") + s.split(" ") + extra) }
+        // Chat seseorang sedang terbuka: "telpon dia" / "call her" = telepon WA orang itu.
+        activeChat()?.takeIf { name.isEmpty() || name in pronouns }?.let { c ->
+            val number = c.numbers.firstOrNull() ?: contacts.whatsappNumber(c)
+            return ask(if (video) t("Video call ${c.spokenName} on WhatsApp?", "Video call ${c.spokenName} lewat WhatsApp?") else t("Call ${c.spokenName} on WhatsApp?", "Telepon ${c.spokenName} lewat WhatsApp?")) {
+                whatsappCall(c, number, video)
+            }
+        }
         if (name.isEmpty()) {
             return followUp(t("Who should I call, sir?", "Mau telepon siapa?")) { ans -> call(listOf("call") + ans.split(" ") + extra) }
         }
@@ -579,9 +588,63 @@ class CommandHandler(private val context: Context) {
         "wa", "whatsapp", "di", "with", "dengan"
     )
 
+    // ---- Konteks: chat yang sedang terbuka ----
+
+    /** Orang yang chat-nya baru dibuka/dikirimi: "kirim pesan aku kangen" tanpa menyebut nama lagi. */
+    private var activeContact: Contacts.Contact? = null
+    private var activeAt = 0L
+    private var whatsappOpenedAt = 0L
+    private val contextMs = 5 * 60_000L
+
+    private fun setActive(contact: Contacts.Contact) {
+        activeContact = contact
+        activeAt = System.currentTimeMillis()
+        whatsappOpenedAt = activeAt
+    }
+
+    private fun activeChat() = activeContact?.takeIf { System.currentTimeMillis() - activeAt < contextMs }
+    private fun whatsappRecent() = System.currentTimeMillis() - whatsappOpenedAt < contextMs
+
+    private val chatWords = setOf("chat", "chatnya", "obrolan", "percakapan", "conversation", "chatroom", "room")
+    private val pronouns = setOf("dia", "her", "him", "them", "she", "he", "doi", "orangnya")
+
+    /** "buka chat sayang", "open my chat with sayang". */
+    private fun openChat(nameWords: List<String>): Reply {
+        val name = nameWords.filter { it !in chatWords && it !in waWords && it !in callFillers && it !in fillers && it != "s" }
+            .joinToString(" ")
+        if (name.isEmpty() || name in pronouns) {
+            activeChat()?.let { return openChatWith(it) }
+            return followUp(t("Whose chat should I open, sir?", "Buka chat siapa?")) { ans -> openChat(ans.split(" ")) }
+        }
+        if (!contacts.hasPermission) return noContactsPermission()
+        remember { s -> openChat(s.split(" ")) }
+        val contact = contacts.find(name) ?: run {
+            FirchBus.log("Kontak \"$name\" tidak ditemukan. " + contacts.diagnose(name))
+            return Reply(notFound(name))
+        }
+        return openChatWith(contact)
+    }
+
+    private fun openChatWith(contact: Contacts.Contact): Reply {
+        val who = contact.spokenName
+        val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact) ?: return Reply(notOnWhatsapp(who))
+        return ask(t("Open your chat with $who?", "Buka chat $who?")) {
+            if (!start(contacts.whatsappChatIntent(number))) return@ask Reply(cantOpenWhatsapp())
+            setActive(contact)
+            // Langsung tanya isi pesannya; perintah lain ("buka youtube") tetap dijalankan sebagai perintah.
+            followUp(t("Your chat with $who is open. What should I send?", "Chat $who sudah terbuka. Mau kirim apa?")) { ans ->
+                val first = ans.split(" ").first()
+                if (first in openVerbs || first in callVerbs || first in playVerbs || first in messageStarts) handle(ans)
+                else confirmMessage(contact, ans.split(" "))
+            }
+        }
+    }
+
     /** "text to sayang i love you": nama kontak di depan, sisanya isi pesan. */
     private fun sendMessage(words: List<String>): Reply {
         val rest = words.dropWhile { it in messageLead }
+        val active = activeChat()
+        if (rest.isEmpty() && active != null) return confirmMessage(active, emptyList())
         if (rest.isEmpty()) return followUp(t("Who should I text, sir?", "Mau kirim pesan ke siapa?")) { ans -> sendMessage(listOf("text") + ans.split(" ")) }
         if (!contacts.hasPermission) return noContactsPermission()
 
@@ -590,12 +653,19 @@ class CommandHandler(private val context: Context) {
         val match = (1..minOf(3, rest.size)).mapNotNull { k ->
             contacts.findScored(rest.take(k).joinToString(" "), all)?.let { Triple(it.first, it.second, k) }
         }.minWithOrNull(compareBy({ it.second }, { it.third }))
+        // Tanpa "ke/to <nama>" yang jelas, pesan untuk chat yang sedang terbuka: "kirim pesan aku kangen".
+        val explicit = words.take(words.size - rest.size).any { it in setOf("to", "ke", "untuk", "buat", "kepada", "sama", "pada") }
+        if (active != null && !explicit && (match == null || match.second > 0)) {
+            remember { s -> sendMessage(listOf("text") + s.split(" ")) }
+            return confirmMessage(active, rest)
+        }
+        val best = match
             ?: run {
                 FirchBus.log("Kontak \"${rest.first()}\" tidak ditemukan. " + contacts.diagnose(rest.first()))
                 remember { s -> sendMessage(listOf("text") + s.split(" ") + rest.drop(1)) }
                 return Reply(notFound(rest.first()))
             }
-        val (contact, _, nameWords) = match
+        val (contact, _, nameWords) = best
         remember { s -> sendMessage(listOf("text") + s.split(" ") + rest.drop(nameWords)) }
         return confirmMessage(contact, rest.drop(nameWords))
     }
@@ -603,6 +673,7 @@ class CommandHandler(private val context: Context) {
     /** Membalas pesan WhatsApp yang baru dibacakan: tanya isi balasannya. */
     fun replyTo(senderName: String): Reply {
         val contact = contacts.find(senderName) ?: return Reply(notFound(senderName))
+        setActive(contact)
         return followUp(whatToSay(contact.spokenName)) { ans -> confirmMessage(contact, ans.split(" ")) }
     }
 
@@ -618,6 +689,7 @@ class CommandHandler(private val context: Context) {
         val who = contact.spokenName
         return ask(t("Send \"$message\" to $who?", "Kirim \"$message\" ke $who?")) {
             FirchBus.log("Pesan ke ${contact.name}: $message")
+            setActive(contact)
             FirchAccessibility.arm(FirchAccessibility.Target.SEND)
             if (!start(contacts.whatsappChatIntent(number, message))) Reply(cantOpenWhatsapp())
             else if (FirchAccessibility.isEnabled(context)) Reply(t("Sending to $who: $message.", "Mengirim ke $who: $message."))
@@ -648,9 +720,12 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun openApp(name: String): Reply {
+        if (name.split(" ").any { it in chatWords }) return openChat(name.split(" "))
         remember { s -> openApp(s) }
         if (cleanAppName(name).isEmpty()) return followUp(t("Which app should I open, sir?", "Mau buka aplikasi apa?")) { ans -> openApp(ans) }
         val app = findApp(name, strict = false) ?: run {
+            // WhatsApp baru dibuka: "buka sayang" berarti chat Sayang.
+            if (whatsappRecent() && contacts.hasPermission) contacts.find(cleanAppName(name))?.let { return openChatWith(it) }
             val wanted = cleanAppName(name).replace(" ", "")
             val similar = installedApps()
                 .sortedBy { (label, _) -> score(label.lowercase().replace(" ", ""), wanted) }
@@ -664,6 +739,7 @@ class CommandHandler(private val context: Context) {
     private fun launch(app: Pair<String, String>): Reply {
         val intent = context.packageManager.getLaunchIntentForPackage(app.second)
             ?: return Reply(t("I couldn't open ${app.first}, sir.", "${app.first} gak bisa dibuka."))
+        if (app.second == "com.whatsapp") whatsappOpenedAt = System.currentTimeMillis()
         return if (start(intent)) Reply(t("Opening ${app.first}.", "Membuka ${app.first}."))
         else Reply(t("I couldn't open ${app.first}, sir.", "${app.first} gak bisa dibuka."))
     }

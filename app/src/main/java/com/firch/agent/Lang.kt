@@ -7,6 +7,9 @@ import android.content.Context
  * Kalimat Indonesia → jawaban & suara Indonesia; kalimat Inggris → Inggris.
  */
 object Lang {
+    /** Jawaban bahasa Indonesia dimatikan atas permintaan: Firch selalu menjawab dalam bahasa Inggris. true = nyalakan lagi. */
+    private const val ENABLED = false
+
     @Volatile
     var indo = false
         private set
@@ -43,11 +46,11 @@ object Lang {
 
     /** Ikuti bahasa kalimat terakhirmu (jika jelas). */
     fun follow(text: String) {
-        detect(text)?.let { indo = it }
+        if (ENABLED) detect(text)?.let { indo = it }
     }
 
     fun set(indonesian: Boolean) {
-        indo = indonesian
+        if (ENABLED) indo = indonesian
     }
 
     /** Pilih kalimat sesuai bahasa percakapan. */
