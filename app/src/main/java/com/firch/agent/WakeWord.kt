@@ -25,12 +25,15 @@ object WakeWord {
      * Mengembalikan sisa kalimat setelah nama Firch (bisa kosong) jika panggilan terdeteksi,
      * atau null jika tidak ada panggilan.
      */
-    fun detect(text: String): String? {
+    fun detect(text: String, final: Boolean = true): String? {
         val words = normalize(text).split(" ").filter { it.isNotEmpty() }
         for (i in words.indices) {
             val w = words[i]
             val greeted = i > 0 && words[i - 1] in greetings
-            if (w in strongNames || (greeted && w in weakNames)) {
+            // "Firch" saja juga boleh: kata mirip ("first", "fish") diterima di awal kalimat,
+            // tapi hanya dari hasil akhir supaya obrolan biasa tidak langsung memicu Firch.
+            val atStart = final && i == 0
+            if (w in strongNames || ((greeted || atStart) && w in weakNames)) {
                 return words.drop(i + 1).joinToString(" ")
             }
         }

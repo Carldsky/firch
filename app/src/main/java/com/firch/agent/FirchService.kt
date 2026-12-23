@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -62,6 +63,11 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     /** true = percakapan masih berjalan: perintah berikutnya tidak perlu "Hello Firch". */
     private var continuing = false
+
+    /** Batas waktu percakapan berlanjut; selama itu Firch terus mendengarkan tanpa "Hello Firch". */
+    private var windowUntil = 0L
+    private var askedAgain = false
+    private val windowMs = 8_000L
 
     /** Pesan WhatsApp masuk (pengirim, isi) yang belum dibacakan. */
     private val announcements = ArrayDeque<Pair<String, String>>()
@@ -238,7 +244,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             // Bereaksi cepat begitu "Hello Firch" terdengar, tanpa menunggu kalimat selesai.
             if (mode != Mode.WAKE) return
             val texts = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
-            if (texts.any { WakeWord.detect(it) == "" }) {
+            if (texts.any { WakeWord.detect(it, final = false) == "" }) {
                 recognizer?.cancel()
                 onWake(texts.first(), "")
             }
@@ -297,7 +303,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             // "Hello Firch, buka YouTube" dalam satu kalimat: langsung kerjakan.
             onCommand(listOf(rest))
         } else {
-            say("Yes sir, can I help you?") { listen(Mode.COMMAND) }
+            say(Talk.greeting()) { listen(Mode.COMMAND) }
         }
     }
 
@@ -306,12 +312,17 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         continuing = false
         if (texts.isEmpty()) {
             when {
+                // Masih dalam jendela percakapan: tetap dengarkan.
+                wasContinuing && SystemClock.elapsedRealtime() < windowUntil -> {
+                    continuing = true
+                    listen(Mode.COMMAND)
+                }
                 // Percakapan berlanjut tapi kamu diam: kembali menunggu "Hello Firch" tanpa bicara.
                 wasContinuing -> listen(Mode.WAKE)
                 commandRetries++ < 1 -> listen(Mode.COMMAND)
                 followUp != null -> {
                     followUp = null
-                    say("Okay, never mind.") { listen(Mode.WAKE) }
+                    say(Talk.neverMind()) { listen(Mode.WAKE) }
                 }
                 else -> say("I'll be here if you need me, sir.") { listen(Mode.WAKE) }
             }
@@ -325,8 +336,19 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         } else {
             FirchBus.log((if (wasContinuing) "Lanjut: " else "Perintah: ") + texts.first())
             val reply = commands.execute(texts)
-            // Saat percakapan berlanjut, suara yang tidak dipahami (mis. lirik lagu) diabaikan saja.
-            if (wasContinuing && !reply.understood) listen(Mode.WAKE) else respond(reply)
+            when {
+                reply.understood || !wasContinuing -> respond(reply)
+                // Tidak paham saat percakapan berlanjut: minta ulang sekali, lalu diam.
+                !askedAgain -> {
+                    askedAgain = true
+                    say(Talk.sayAgain()) {
+                        continuing = true
+                        windowUntil = SystemClock.elapsedRealtime() + windowMs
+                        listen(Mode.COMMAND)
+                    }
+                }
+                else -> listen(Mode.WAKE)
+            }
         }
     }
 
@@ -364,24 +386,38 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             return
         }
         continuing = true
+        askedAgain = false
         commandRetries = 1
+        windowUntil = SystemClock.elapsedRealtime() + windowMs
         listen(Mode.COMMAND)
     }
 
     private fun onConfirm(texts: List<String>) {
         val action = pendingAction ?: return listen(Mode.WAKE)
         if (texts.isNotEmpty()) FirchBus.log("Jawaban: ${texts.first()}")
-        when (texts.firstNotNullOfOrNull { YesNo.parse(it) }) {
+        val answer = texts.firstNotNullOfOrNull { YesNo.parse(it) }
+        // "Bukan, instagram" / "no, I mean mama": batalkan dan kerjakan koreksinya.
+        if (answer == false && texts.first().trim().split(" ").size >= 2) {
+            val fixed = commands.execute(texts)
+            if (fixed.understood) {
+                pendingAction = null
+                respond(fixed)
+                return
+            }
+        }
+        when (answer) {
             true -> {
                 pendingAction = null
-                respond(commands.confirm(action))
+                // Seperti asisten sungguhan: "Sure. Opening WhatsApp."
+                val done = commands.confirm(action)
+                respond(if (done.followUp == null && done.pending == null) done.copy(speech = Talk.ack() + done.speech) else done)
             }
             false -> {
                 pendingAction = null
-                say("Okay, cancelled.") { continueConversation() }
+                say(Talk.cancelled()) { continueConversation() }
             }
             null -> if (confirmRetries++ < 1) {
-                say("Sorry sir, yes or no?") { listen(Mode.CONFIRM) }
+                say(Talk.yesOrNo()) { listen(Mode.CONFIRM) }
             } else {
                 pendingAction = null
                 say("Okay, I won't do it.") { listen(Mode.WAKE) }

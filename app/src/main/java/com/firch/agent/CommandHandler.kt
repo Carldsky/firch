@@ -58,7 +58,53 @@ class CommandHandler(private val context: Context) {
             deferred = null
             return finish(handle(text) ?: continue)
         }
+        // Tidak cocok dengan perintah apa pun, tapi baru saja ada perintah: anggap ini lanjutannya
+        // (mis. Firch salah dengar "wa" lalu kamu bilang "whatsapp").
+        val guess = Phrases.simplify(texts.first())
+        if (guess.split(" ").size <= 3) recentRedo()?.let { fn ->
+            deferred = null
+            fn(guess)?.let { return finish(it) }
+        }
         return Reply("Sorry sir, I don't know how to do that yet.", understood = false)
+    }
+
+    // ---- Ingatan singkat: koreksi perintah sebelumnya ----
+
+    /** Mengulang perintah terakhir dengan subjek baru ("bukan, instagram"). */
+    private var redo: ((String) -> Reply?)? = null
+    private var redoAt = 0L
+    private val memoryMs = 20_000L
+
+    private fun remember(fn: (String) -> Reply?) {
+        redo = fn
+        redoAt = System.currentTimeMillis()
+    }
+
+    private fun recentRedo() = redo?.takeIf { System.currentTimeMillis() - redoAt < memoryMs }
+
+    /** Kata pembuka koreksi; yang bisa berdiri sendiri ("bukan") langsung ditanya "maksudnya apa?". */
+    private val correctionMarkers = listOf(
+        "no i mean", "no i meant", "i mean", "i meant", "not that", "bukan itu", "bukan", "maksudku", "maksud aku",
+        "maksud saya", "maksudnya", "salah", "eh", "no", "nope", "instead", "ganti", "yang bener", "sorry"
+    )
+    private val standaloneMarkers = setOf("bukan", "bukan itu", "salah", "not that", "maksudnya")
+    private val correctionFillers = setOf(
+        "i", "mean", "meant", "maksudku", "maksud", "aku", "saya", "yang", "itu", "ke", "to", "the", "one", "but", "tapi",
+        "eh", "no", "bukan", "salah", "sorry", "maaf", "jadi", "aja", "saja", "instead", "please"
+    )
+
+    private fun correction(text: String): Reply? {
+        val fn = recentRedo() ?: return null
+        val marker = correctionMarkers.firstOrNull { text == it || text.startsWith("$it ") } ?: return null
+        if (text == marker && marker !in standaloneMarkers) return null
+        val rest = text.removePrefix(marker).split(" ").filter { it.isNotEmpty() }
+            .dropWhile { it in correctionFillers }.dropLastWhile { it in correctionFillers }
+        if (rest.isEmpty()) return followUp("What did you mean, sir?") { ans -> fn(ans) }
+        // Koreksi berisi perintah lengkap ("bukan, telpon mama"): kerjakan perintah itu.
+        val verbs = openVerbs + callVerbs + messageStarts + playVerbs + setOf("cari", "search", "alarm")
+        if (rest.first() in verbs) return handle(rest.joinToString(" "))
+        FirchBus.log("Koreksi: ${rest.joinToString(" ")}")
+        return fn(rest.joinToString(" "))
     }
 
     /** Jawaban atas pertanyaan balik Firch ("Who should I text?" → "sayang"). */
@@ -106,12 +152,14 @@ class CommandHandler(private val context: Context) {
         if (text != raw) FirchBus.log("Dipahami: $text")
         val words = text.split(" ")
         val chat = SmallTalk.reply(text)
+        val fix = if (text in endPhrases) null else correction(text)
         fun has(vararg keys: String) = keys.any { k -> if (k.contains(" ")) text.contains(k) else k in words }
 
         return when {
             has("berhenti", "tidur", "goodbye", "matikan firch", "stop listening", "selamat tinggal") ->
                 ask("Shall I go to sleep, sir?") { Reply("Goodbye sir.", stop = true) }
             text in endPhrases -> Reply("Alright, sir. Call me if you need me.", endConversation = true)
+            fix != null -> fix
             has("terima kasih", "makasih", "thanks", "thank you") -> Reply("You're welcome, sir.")
             has("siapa kamu", "who are you") -> Reply("I am Firch, your personal assistant.")
             chat != null -> Reply(chat)
@@ -227,6 +275,7 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun alarm(text: String): Reply {
+        remember { s -> alarm("alarm $s") }
         val m = Regex("(\\d{1,2})(?:[:. ](\\d{2}))?").find(text)
             ?: return followUp("What time should I set the alarm for, sir?") { ans -> alarm("alarm $ans") }
         var hour = m.groupValues[1].toInt()
@@ -246,6 +295,7 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun youtube(text: String): Reply {
+        remember { s -> youtube("putar $s di youtube") }
         val query = text
             .replace(Regex("\\b(putar|putarkan|play|cari|carikan|search|buka|open|di|on|youtube|video)\\b"), " ")
             .replace(Regex("\\s+"), " ").trim()
@@ -288,6 +338,7 @@ class CommandHandler(private val context: Context) {
             .dropWhile { it in playVerbs || it in songWords }
             .dropLastWhile { it in trailingWords }
             .joinToString(" ")
+        remember { s -> playMusic("play $s" + (named?.let { " on ${it.key}" } ?: "")) }
         if (query.isEmpty()) return ask("Resume the music?") { mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, "Resuming.") }
 
         val app = when {
@@ -316,6 +367,7 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun webSearch(query: String): Reply {
+        remember { s -> webSearch(s) }
         if (query.isBlank()) return followUp("What should I search for, sir?") { ans -> webSearch(ans) }
         val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)))
@@ -347,8 +399,9 @@ class CommandHandler(private val context: Context) {
         }
 
         val name = words.filter { it !in callVerbs && it !in waWords && it !in callFillers }.joinToString(" ")
+        val extra = (if (video) listOf("video") else emptyList()) + (if (viaWa) listOf("whatsapp") else emptyList())
+        remember { s -> call(listOf("call") + s.split(" ") + extra) }
         if (name.isEmpty()) {
-            val extra = (if (video) listOf("video") else emptyList()) + (if (viaWa) listOf("whatsapp") else emptyList())
             return followUp("Who should I call, sir?") { ans -> call(listOf("call") + ans.split(" ") + extra) }
         }
         if (!contacts.hasPermission) return Reply("I need permission to read your contacts. Please open Firch, sir.")
@@ -408,9 +461,11 @@ class CommandHandler(private val context: Context) {
         }.minWithOrNull(compareBy({ it.second }, { it.third }))
             ?: run {
                 FirchBus.log("Kontak \"${rest.first()}\" tidak ditemukan. " + contacts.diagnose(rest.first()))
+                remember { s -> sendMessage(listOf("text") + s.split(" ") + rest.drop(1)) }
                 return Reply("I couldn't find ${rest.first()} in your contacts, sir.")
             }
         val (contact, _, nameWords) = match
+        remember { s -> sendMessage(listOf("text") + s.split(" ") + rest.drop(nameWords)) }
         return confirmMessage(contact, rest.drop(nameWords))
     }
 
@@ -454,6 +509,7 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun openApp(name: String): Reply {
+        remember { s -> openApp(s) }
         if (cleanAppName(name).isEmpty()) return followUp("Which app should I open, sir?") { ans -> openApp(ans) }
         val app = findApp(name, strict = false)
             ?: return Reply("I couldn't find an app called ${cleanAppName(name)}, sir.")
