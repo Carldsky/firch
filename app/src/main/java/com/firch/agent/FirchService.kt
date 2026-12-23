@@ -54,6 +54,12 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     /** Aksi yang menunggu jawaban "ya"/"tidak". */
     private var pendingAction: (() -> Reply)? = null
     private var confirmRetries = 0
+
+    /** Pertanyaan balik Firch yang menunggu jawaban ("What should I say to Sayang?"). */
+    private var followUp: ((String) -> Reply?)? = null
+
+    /** true = percakapan masih berjalan: perintah berikutnya tidak perlu "Hello Firch". */
+    private var continuing = false
     private var mutedBeep = false
     private var utteranceCounter = 0
     private val pendingAfterSpeech = HashMap<String, () -> Unit>()
@@ -262,16 +268,42 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun onCommand(texts: List<String>) {
+        val wasContinuing = continuing
+        continuing = false
         if (texts.isEmpty()) {
-            if (commandRetries++ < 1) listen(Mode.COMMAND)
-            else say("I'll be here if you need me, sir.") { listen(Mode.WAKE) }
+            when {
+                // Percakapan berlanjut tapi kamu diam: kembali menunggu "Hello Firch" tanpa bicara.
+                wasContinuing -> listen(Mode.WAKE)
+                commandRetries++ < 1 -> listen(Mode.COMMAND)
+                followUp != null -> {
+                    followUp = null
+                    say("Okay, never mind.") { listen(Mode.WAKE) }
+                }
+                else -> say("I'll be here if you need me, sir.") { listen(Mode.WAKE) }
+            }
             return
         }
-        FirchBus.log("Perintah: ${texts.first()}")
-        respond(commands.execute(texts))
+        val next = followUp
+        followUp = null
+        if (next != null) {
+            FirchBus.log("Jawaban: ${texts.first()}")
+            respond(commands.answer(next, texts))
+        } else {
+            FirchBus.log((if (wasContinuing) "Lanjut: " else "Perintah: ") + texts.first())
+            val reply = commands.execute(texts)
+            // Saat percakapan berlanjut, suara yang tidak dipahami (mis. lirik lagu) diabaikan saja.
+            if (wasContinuing && !reply.understood) listen(Mode.WAKE) else respond(reply)
+        }
     }
 
     private fun respond(reply: Reply) {
+        // Firch bertanya balik: tunggu jawabannya.
+        reply.followUp?.let { next ->
+            followUp = next
+            commandRetries = 0
+            say(reply.speech) { listen(Mode.COMMAND) }
+            return
+        }
         // Firch bertanya dulu: tunggu "ya" atau "tidak".
         reply.pending?.let { action ->
             pendingAction = action
@@ -281,7 +313,25 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         }
         // HP terkunci: nyalakan layar dan minta sidik jari, aplikasinya dibuka setelah itu.
         reply.afterUnlock?.let { UnlockActivity.launch(this, it, reply.speechAfterUnlock) }
-        say(reply.speech) { if (reply.stop) stopSelf() else listen(Mode.WAKE) }
+        val keepTalking = !reply.stop && !reply.endConversation && reply.afterUnlock == null
+        say(reply.speech) {
+            when {
+                reply.stop -> stopSelf()
+                keepTalking -> continueConversation()
+                else -> listen(Mode.WAKE)
+            }
+        }
+    }
+
+    /** Tetap mendengarkan sebentar untuk perintah berikutnya, kecuali musik sedang diputar. */
+    private fun continueConversation() {
+        if (audio.isMusicActive) {
+            listen(Mode.WAKE)
+            return
+        }
+        continuing = true
+        commandRetries = 1
+        listen(Mode.COMMAND)
     }
 
     private fun onConfirm(texts: List<String>) {
@@ -294,7 +344,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             }
             false -> {
                 pendingAction = null
-                say("Okay, cancelled.") { listen(Mode.WAKE) }
+                say("Okay, cancelled.") { continueConversation() }
             }
             null -> if (confirmRetries++ < 1) {
                 say("Sorry sir, yes or no?") { listen(Mode.CONFIRM) }

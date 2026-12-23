@@ -30,6 +30,12 @@ data class Reply(
     val speech: String,
     val stop: Boolean = false,
     val pending: (() -> Reply)? = null,
+    /** Firch bertanya balik ("What should I say?"); jawabanmu diteruskan ke sini. */
+    val followUp: ((String) -> Reply?)? = null,
+    /** false = Firch tidak paham; saat percakapan berlanjut, Firch diam saja dan kembali menunggu "Hello Firch". */
+    val understood: Boolean = true,
+    /** true = percakapan selesai ("that's all"), kembali menunggu "Hello Firch". */
+    val endConversation: Boolean = false,
     val afterUnlock: Intent? = null,
     val speechAfterUnlock: String = ""
 )
@@ -52,8 +58,31 @@ class CommandHandler(private val context: Context) {
             deferred = null
             return finish(handle(text) ?: continue)
         }
-        return Reply("Sorry sir, I don't know how to do that yet.")
+        return Reply("Sorry sir, I don't know how to do that yet.", understood = false)
     }
+
+    /** Jawaban atas pertanyaan balik Firch ("Who should I text?" → "sayang"). */
+    fun answer(next: (String) -> Reply?, alternatives: List<String>): Reply {
+        val texts = alternatives.map { Phrases.simplify(WakeWord.normalize(it)) }.filter { it.isNotBlank() }
+        if (texts.isEmpty()) return Reply("Sorry sir, I didn't catch that.", understood = false)
+        if (texts.any { it in cancelPhrases }) {
+            return Reply("Okay, never mind.")
+        }
+        for (text in texts) {
+            deferred = null
+            return finish(next(text) ?: continue)
+        }
+        return Reply("Sorry sir, I didn't get that.", understood = false)
+    }
+
+    /** Membatalkan pertanyaan balik (seluruh jawaban harus persis ini, supaya pesan "gak papa" tidak dianggap batal). */
+    private val cancelPhrases = setOf(
+        "cancel", "batal", "batalkan", "never mind", "nevermind", "gak jadi", "ga jadi", "nggak jadi", "enggak jadi",
+        "tidak jadi", "jangan", "forget it", "lupakan"
+    )
+
+    /** Firch bertanya balik dan menunggu jawabanmu. */
+    private fun followUp(question: String, next: (String) -> Reply?) = Reply(question, followUp = next)
 
     /** Menjalankan aksi yang sudah disetujui ("ya"). */
     fun confirm(action: () -> Reply): Reply {
@@ -76,13 +105,16 @@ class CommandHandler(private val context: Context) {
         if (text.isEmpty()) return null
         if (text != raw) FirchBus.log("Dipahami: $text")
         val words = text.split(" ")
+        val chat = SmallTalk.reply(text)
         fun has(vararg keys: String) = keys.any { k -> if (k.contains(" ")) text.contains(k) else k in words }
 
         return when {
             has("berhenti", "tidur", "goodbye", "matikan firch", "stop listening", "selamat tinggal") ->
                 ask("Shall I go to sleep, sir?") { Reply("Goodbye sir.", stop = true) }
+            text in endPhrases -> Reply("Alright, sir. Call me if you need me.", endConversation = true)
             has("terima kasih", "makasih", "thanks", "thank you") -> Reply("You're welcome, sir.")
             has("siapa kamu", "who are you") -> Reply("I am Firch, your personal assistant.")
+            chat != null -> Reply(chat)
             has("senter", "flashlight", "flash", "torch") ->
                 ask(if (torchOff(words)) "Turn off the flashlight?" else "Turn on the flashlight?") { torch(words) }
             has("alarm") -> alarm(text)
@@ -116,6 +148,13 @@ class CommandHandler(private val context: Context) {
             else -> findApp(text, strict = true)?.let { app -> ask("Open ${app.first}?") { launch(app) } }
         }
     }
+
+    /** Ucapan penutup percakapan (seluruh kalimat). */
+    private val endPhrases = setOf(
+        "no", "nope", "nothing", "that s all", "thats all", "that is all", "no thanks", "nothing else", "i m good",
+        "im good", "udah", "sudah", "udah itu aja", "itu aja", "itu saja", "cukup", "gak ada", "nggak ada", "tidak ada",
+        "enggak", "gak", "nggak", "tidak", "bye", "dadah", "see you", "later", "nanti aja", "done", "selesai"
+    )
 
     private val openVerbs = setOf("buka", "bukain", "bukakan", "open", "jalankan", "launch")
 
@@ -189,7 +228,7 @@ class CommandHandler(private val context: Context) {
 
     private fun alarm(text: String): Reply {
         val m = Regex("(\\d{1,2})(?:[:. ](\\d{2}))?").find(text)
-            ?: return Reply("What time should I set the alarm for, sir?")
+            ?: return followUp("What time should I set the alarm for, sir?") { ans -> alarm("alarm $ans") }
         var hour = m.groupValues[1].toInt()
         val minute = m.groupValues[2].toIntOrNull() ?: 0
         val afternoon = Regex("\\b(sore|malam|pm|siang)\\b").containsMatchIn(text)
@@ -277,7 +316,7 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun webSearch(query: String): Reply {
-        if (query.isBlank()) return Reply("What should I search for, sir?")
+        if (query.isBlank()) return followUp("What should I search for, sir?") { ans -> webSearch(ans) }
         val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)))
         return ask("Search Google for $query?") {
@@ -308,7 +347,10 @@ class CommandHandler(private val context: Context) {
         }
 
         val name = words.filter { it !in callVerbs && it !in waWords && it !in callFillers }.joinToString(" ")
-        if (name.isEmpty()) return Reply("Who should I call, sir?")
+        if (name.isEmpty()) {
+            val extra = (if (video) listOf("video") else emptyList()) + (if (viaWa) listOf("whatsapp") else emptyList())
+            return followUp("Who should I call, sir?") { ans -> call(listOf("call") + ans.split(" ") + extra) }
+        }
         if (!contacts.hasPermission) return Reply("I need permission to read your contacts. Please open Firch, sir.")
         val contact = contacts.find(name) ?: run {
             FirchBus.log("Kontak \"$name\" tidak ditemukan. " + contacts.diagnose(name))
@@ -356,7 +398,7 @@ class CommandHandler(private val context: Context) {
     /** "text to sayang i love you": nama kontak di depan, sisanya isi pesan. */
     private fun sendMessage(words: List<String>): Reply {
         val rest = words.dropWhile { it in messageLead }
-        if (rest.isEmpty()) return Reply("Who should I text, sir?")
+        if (rest.isEmpty()) return followUp("Who should I text, sir?") { ans -> sendMessage(listOf("text") + ans.split(" ")) }
         if (!contacts.hasPermission) return Reply("I need permission to read your contacts. Please open Firch, sir.")
 
         // Coba 1–3 kata pertama sebagai nama; pilih yang paling cocok (seri: yang terpendek).
@@ -369,9 +411,15 @@ class CommandHandler(private val context: Context) {
                 return Reply("I couldn't find ${rest.first()} in your contacts, sir.")
             }
         val (contact, _, nameWords) = match
-        val message = rest.drop(nameWords).dropWhile { it in messageSeparators }.joinToString(" ")
+        return confirmMessage(contact, rest.drop(nameWords))
+    }
+
+    private fun confirmMessage(contact: Contacts.Contact, messageWords: List<String>): Reply {
+        val message = messageWords.dropWhile { it in messageSeparators }.joinToString(" ")
             .replaceFirstChar { it.uppercase() }
-        if (message.isEmpty()) return Reply("What should I say to ${contact.spokenName}, sir?")
+        if (message.isEmpty()) {
+            return followUp("What should I say to ${contact.spokenName}, sir?") { ans -> confirmMessage(contact, ans.split(" ")) }
+        }
 
         val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact)
             ?: return Reply("${contact.spokenName} is not on WhatsApp in your contacts, sir.")
@@ -400,7 +448,7 @@ class CommandHandler(private val context: Context) {
     }
 
     private fun openApp(name: String): Reply {
-        if (cleanAppName(name).isEmpty()) return Reply("Which app should I open, sir?")
+        if (cleanAppName(name).isEmpty()) return followUp("Which app should I open, sir?") { ans -> openApp(ans) }
         val app = findApp(name, strict = false)
             ?: return Reply("I couldn't find an app called ${cleanAppName(name)}, sir.")
         return ask("Open ${app.first}?") { launch(app) }
