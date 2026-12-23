@@ -11,8 +11,8 @@ android {
         applicationId = "com.firch.agent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.17"
+        versionCode = 18
+        versionName = "0.18"
         // Repo GitHub tempat Firch mencari pembaruan, diisi otomatis oleh release.ps1.
         val updateRepo = (project.findProperty("firch.updateRepo") as String?) ?: ""
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")

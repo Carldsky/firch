@@ -72,6 +72,17 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
+        <!-- Membacakan pesan WhatsApp yang masuk. -->
+        <service
+            android:name=".WhatsappListener"
+            android:exported="true"
+            android:label="Firch: baca pesan WA"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- Menekan "Voice call" di konfirmasi WhatsApp. -->
         <service
             android:name=".FirchAccessibility"

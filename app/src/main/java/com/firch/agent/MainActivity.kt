@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     private lateinit var batteryButton: Button
     private lateinit var updateButton: Button
     private lateinit var waAutoButton: Button
+    private lateinit var waReadButton: Button
+    private lateinit var announceModeButton: Button
     private var latest: Updater.Release? = null
     private var updating = false
     private lateinit var logView: TextView
@@ -77,6 +79,18 @@ class MainActivity : Activity() {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }.apply { text = "Aktifkan telepon WA otomatis" }
         root.addView(waAutoButton)
+        waReadButton = button {
+            toast("Pilih \"Firch\" lalu izinkan akses notifikasi")
+            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }.apply { text = "Aktifkan baca pesan WA" }
+        root.addView(waReadButton)
+        announceModeButton = button {
+            val modes = WhatsappListener.Mode.values()
+            val next = modes[(WhatsappListener.mode(this).ordinal + 1) % modes.size]
+            WhatsappListener.setMode(this, next)
+            render()
+        }
+        root.addView(announceModeButton)
         root.addView(button { startActivity(Intent(this, NicknamesActivity::class.java)) }.apply { text = "Nama panggilan kontak" })
         updateButton = button { onUpdateClicked() }
         root.addView(updateButton)
@@ -125,6 +139,10 @@ class MainActivity : Activity() {
         batteryButton.visibility =
             if (pm.isIgnoringBatteryOptimizations(packageName)) android.view.View.GONE else android.view.View.VISIBLE
         logView.text = FirchBus.log.joinToString("\n")
+        val canRead = WhatsappListener.isEnabled(this)
+        waReadButton.visibility = if (canRead) android.view.View.GONE else android.view.View.VISIBLE
+        announceModeButton.visibility = if (canRead) android.view.View.VISIBLE else android.view.View.GONE
+        announceModeButton.text = "Bacakan pesan WA: " + WhatsappListener.mode(this).label
         waAutoButton.visibility =
             if (FirchAccessibility.isEnabled(this)) android.view.View.GONE else android.view.View.VISIBLE
         if (!updating) {

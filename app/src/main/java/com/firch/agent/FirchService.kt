@@ -30,6 +30,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.firch.agent.STOP"
         const val ACTION_SAY = "com.firch.agent.SAY"
         const val EXTRA_TEXT = "text"
+        const val ACTION_ANNOUNCE = "com.firch.agent.ANNOUNCE"
+        const val EXTRA_SENDER = "sender"
         private const val CHANNEL_ID = "firch"
         private const val NOTIFICATION_ID = 1
         private const val LANGUAGE = "id-ID"
@@ -60,6 +62,20 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     /** true = percakapan masih berjalan: perintah berikutnya tidak perlu "Hello Firch". */
     private var continuing = false
+
+    /** Pesan WhatsApp masuk (pengirim, isi) yang belum dibacakan. */
+    private val announcements = ArrayDeque<Pair<String, String>>()
+
+    /** "New message from Sayang: … Do you want to reply?" — "ya" membuka balasan. */
+    private fun announceNext() {
+        val (sender, text) = announcements.removeFirst()
+        val who = sender.replace(Regex("[^\\p{L}\\p{N} ]"), "").trim().ifEmpty { sender }
+        val spokenText = text.replace(Regex("[^\\p{L}\\p{N}\\p{P} ]"), " ").replace(Regex("\\s+"), " ").trim()
+        pendingAction = { commands.replyTo(sender) }
+        confirmRetries = 0
+        continuing = false
+        say("New message from $who: $spokenText. Do you want to reply?") { listen(Mode.CONFIRM) }
+    }
     private var mutedBeep = false
     private var utteranceCounter = 0
     private val pendingAfterSpeech = HashMap<String, () -> Unit>()
@@ -86,6 +102,19 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             if (!text.isNullOrBlank()) {
                 pendingAfterSpeech.clear()
                 say(text) { listen(Mode.WAKE) }
+            }
+        }
+        // Pesan WhatsApp masuk: dibacakan begitu Firch sedang tidak sibuk bercakap.
+        if (intent?.action == ACTION_ANNOUNCE && mode != Mode.IDLE) {
+            val sender = intent.getStringExtra(EXTRA_SENDER)
+            val text = intent.getStringExtra(EXTRA_TEXT)
+            if (!sender.isNullOrBlank() && !text.isNullOrBlank()) {
+                FirchBus.log("Pesan WA dari $sender: $text")
+                announcements.addLast(sender to text)
+                if (mode == Mode.WAKE) {
+                    recognizer?.cancel()
+                    announceNext()
+                }
             }
         }
         // Tidak dihidupkan ulang otomatis: Android melarang mikrofon dibuka dari latar belakang.
@@ -153,6 +182,11 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     private fun listen(newMode: Mode) {
         if (!running) return
+        // Ada pesan WhatsApp yang menunggu dibacakan: bacakan dulu sebelum kembali menunggu "Hello Firch".
+        if (newMode == Mode.WAKE && announcements.isNotEmpty()) {
+            announceNext()
+            return
+        }
         mode = newMode
         FirchBus.setStatus(
             when (newMode) {

@@ -414,6 +414,12 @@ class CommandHandler(private val context: Context) {
         return confirmMessage(contact, rest.drop(nameWords))
     }
 
+    /** Membalas pesan WhatsApp yang baru dibacakan: tanya isi balasannya. */
+    fun replyTo(senderName: String): Reply {
+        val contact = contacts.find(senderName) ?: return Reply("I couldn't find $senderName in your contacts, sir.")
+        return followUp("What should I say to ${contact.spokenName}, sir?") { ans -> confirmMessage(contact, ans.split(" ")) }
+    }
+
     private fun confirmMessage(contact: Contacts.Contact, messageWords: List<String>): Reply {
         val message = messageWords.dropWhile { it in messageSeparators }.joinToString(" ")
             .replaceFirstChar { it.uppercase() }
