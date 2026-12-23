@@ -39,7 +39,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             private set
     }
 
-    private enum class Mode { IDLE, WAKE, COMMAND, SPEAKING }
+    private enum class Mode { IDLE, WAKE, COMMAND, CONFIRM, SPEAKING }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var tts: TextToSpeech
@@ -50,6 +50,10 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private var mode = Mode.IDLE
     private var useDeviceLanguage = false
     private var commandRetries = 0
+
+    /** Aksi yang menunggu jawaban "ya"/"tidak". */
+    private var pendingAction: (() -> Reply)? = null
+    private var confirmRetries = 0
     private var mutedBeep = false
     private var utteranceCounter = 0
     private val pendingAfterSpeech = HashMap<String, () -> Unit>()
@@ -144,7 +148,13 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private fun listen(newMode: Mode) {
         if (!running) return
         mode = newMode
-        FirchBus.setStatus(if (newMode == Mode.WAKE) "Menunggu \"Hello Firch\"" else "Mendengarkan perintah")
+        FirchBus.setStatus(
+            when (newMode) {
+                Mode.WAKE -> "Menunggu \"Hello Firch\""
+                Mode.CONFIRM -> "Menunggu jawaban ya / tidak"
+                else -> "Mendengarkan perintah"
+            }
+        )
         if (newMode == Mode.WAKE) muteBeep() else unmuteBeep()
 
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
@@ -167,7 +177,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun relisten(delayMs: Long) {
-        val target = if (mode == Mode.COMMAND) Mode.COMMAND else Mode.WAKE
+        val target = if (mode == Mode.COMMAND || mode == Mode.CONFIRM) mode else Mode.WAKE
         main.postDelayed({ if (running && mode != Mode.SPEAKING) listen(target) }, delayMs)
     }
 
@@ -202,6 +212,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                     if (hit != null) onWake(hit.first, hit.second) else relisten(150)
                 }
                 Mode.COMMAND -> onCommand(texts)
+                Mode.CONFIRM -> onConfirm(texts)
                 else -> {}
             }
         }
@@ -227,7 +238,11 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                     relisten(500)
                 }
                 else -> { // Tidak ada suara / tidak cocok: hal biasa saat menunggu.
-                    if (mode == Mode.COMMAND) onCommand(emptyList()) else relisten(150)
+                    when (mode) {
+                        Mode.COMMAND -> onCommand(emptyList())
+                        Mode.CONFIRM -> onConfirm(emptyList())
+                        else -> relisten(150)
+                    }
                 }
             }
         }
@@ -253,10 +268,41 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             return
         }
         FirchBus.log("Perintah: ${texts.first()}")
-        val reply = commands.execute(texts)
+        respond(commands.execute(texts))
+    }
+
+    private fun respond(reply: Reply) {
+        // Firch bertanya dulu: tunggu "ya" atau "tidak".
+        reply.pending?.let { action ->
+            pendingAction = action
+            confirmRetries = 0
+            say(reply.speech) { listen(Mode.CONFIRM) }
+            return
+        }
         // HP terkunci: nyalakan layar dan minta sidik jari, aplikasinya dibuka setelah itu.
         reply.afterUnlock?.let { UnlockActivity.launch(this, it, reply.speechAfterUnlock) }
         say(reply.speech) { if (reply.stop) stopSelf() else listen(Mode.WAKE) }
+    }
+
+    private fun onConfirm(texts: List<String>) {
+        val action = pendingAction ?: return listen(Mode.WAKE)
+        if (texts.isNotEmpty()) FirchBus.log("Jawaban: ${texts.first()}")
+        when (texts.firstNotNullOfOrNull { YesNo.parse(it) }) {
+            true -> {
+                pendingAction = null
+                respond(commands.confirm(action))
+            }
+            false -> {
+                pendingAction = null
+                say("Okay, cancelled.") { listen(Mode.WAKE) }
+            }
+            null -> if (confirmRetries++ < 1) {
+                say("Sorry sir, yes or no?") { listen(Mode.CONFIRM) }
+            } else {
+                pendingAction = null
+                say("Okay, I won't do it.") { listen(Mode.WAKE) }
+            }
+        }
     }
 
     // Bunyi "bip" pengenal suara diredam saat menunggu panggilan, kecuali ada musik/video yang sedang diputar.

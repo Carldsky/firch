@@ -21,11 +21,13 @@ import java.util.Locale
 
 /**
  * Hasil satu perintah: kalimat jawaban Firch, dan apakah Firch harus berhenti.
+ * [pending] diisi jika Firch bertanya dulu ("Open WhatsApp?"): aksinya baru dijalankan setelah dijawab "ya".
  * [afterUnlock] diisi jika HP terkunci: aplikasi baru dibuka setelah sidik jari.
  */
 data class Reply(
     val speech: String,
     val stop: Boolean = false,
+    val pending: (() -> Reply)? = null,
     val afterUnlock: Intent? = null,
     val speechAfterUnlock: String = ""
 )
@@ -46,13 +48,25 @@ class CommandHandler(private val context: Context) {
         if (texts.isEmpty()) return Reply("Sorry sir, I didn't catch that.")
         for (text in texts) {
             deferred = null
-            val reply = handle(text) ?: continue
-            val pending = deferred ?: return reply
-            deferred = null
-            return Reply("Please touch the fingerprint sensor, sir.", afterUnlock = pending, speechAfterUnlock = reply.speech)
+            return finish(handle(text) ?: continue)
         }
         return Reply("Sorry sir, I don't know how to do that yet.")
     }
+
+    /** Menjalankan aksi yang sudah disetujui ("ya"). */
+    fun confirm(action: () -> Reply): Reply {
+        deferred = null
+        return finish(action())
+    }
+
+    private fun finish(reply: Reply): Reply {
+        val pending = deferred ?: return reply
+        deferred = null
+        return Reply("Please touch the fingerprint sensor, sir.", afterUnlock = pending, speechAfterUnlock = reply.speech)
+    }
+
+    /** Firch bertanya dulu; [action] baru dijalankan setelah dijawab "ya". */
+    private fun ask(question: String, action: () -> Reply) = Reply(question, pending = action)
 
     private fun handle(text: String): Reply? {
         val words = text.split(" ")
@@ -60,15 +74,19 @@ class CommandHandler(private val context: Context) {
 
         return when {
             has("berhenti", "tidur", "goodbye", "matikan firch", "stop listening", "selamat tinggal") ->
-                Reply("Goodbye sir.", stop = true)
+                ask("Shall I go to sleep, sir?") { Reply("Goodbye sir.", stop = true) }
             has("terima kasih", "makasih", "thanks", "thank you") -> Reply("You're welcome, sir.")
             has("siapa kamu", "who are you") -> Reply("I am Firch, your personal assistant.")
-            has("senter", "flashlight", "flash", "torch") -> torch(words)
+            has("senter", "flashlight", "flash", "torch") ->
+                ask(if (torchOff(words)) "Turn off the flashlight?" else "Turn on the flashlight?") { torch(words) }
             has("alarm") -> alarm(text)
             has("jam berapa", "pukul berapa", "what time") -> time()
             has("tanggal", "hari apa", "what day", "date") -> date()
             has("baterai", "battery", "batre") -> battery()
-            has("volume", "suara") && volumeDirection(words) != 0 -> volume(volumeDirection(words) > 0)
+            has("volume", "suara") && volumeDirection(words) != 0 -> {
+                val up = volumeDirection(words) > 0
+                ask(if (up) "Turn the volume up?" else "Turn the volume down?") { volume(up) }
+            }
             has("youtube") -> youtube(text)
             // "telpon ayang di wa", "call my babe from whatsapp", "vc ayang", "telepon 0812…"
             // "text to sayang i love you", "kirim pesan ke sayang aku kangen"
@@ -78,7 +96,7 @@ class CommandHandler(private val context: Context) {
             words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))
             words.first() in setOf("cari", "search", "google", "carikan") -> webSearch(words.drop(1).joinToString(" "))
             // Kata "buka" kadang tidak tertangkap ("my whatsapp"): buka jika namanya jelas cocok.
-            else -> findApp(text, strict = true)?.let { launch(it) }
+            else -> findApp(text, strict = true)?.let { app -> ask("Open ${app.first}?") { launch(app) } }
         }
     }
 
@@ -122,8 +140,10 @@ class CommandHandler(private val context: Context) {
         return Reply("Battery is at $level percent$charging, sir.")
     }
 
+    private fun torchOff(words: List<String>) = words.any { it in setOf("mati", "matikan", "off", "padamkan", "padam") }
+
     private fun torch(words: List<String>): Reply {
-        val off = words.any { it in setOf("mati", "matikan", "off", "padamkan", "padam") }
+        val off = torchOff(words)
         val cm = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         return try {
             val id = cm.cameraIdList.firstOrNull {
@@ -163,8 +183,10 @@ class CommandHandler(private val context: Context) {
             .putExtra(AlarmClock.EXTRA_MINUTES, minute)
             .putExtra(AlarmClock.EXTRA_MESSAGE, "Firch")
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        return if (start(intent)) Reply(String.format(Locale.US, "Alarm set for %d:%02d, sir.", hour, minute))
-        else Reply("I couldn't find a clock app, sir.")
+        return ask(String.format(Locale.US, "Set an alarm for %d:%02d?", hour, minute)) {
+            if (start(intent)) Reply(String.format(Locale.US, "Alarm set for %d:%02d, sir.", hour, minute))
+            else Reply("I couldn't find a clock app, sir.")
+        }
     }
 
     private fun youtube(text: String): Reply {
@@ -174,14 +196,18 @@ class CommandHandler(private val context: Context) {
         if (query.isEmpty()) return openApp("youtube")
         val app = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra(SearchManager.QUERY, query)
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
-        return if (start(app) || start(web)) Reply("Searching YouTube for $query.") else Reply("I couldn't open YouTube, sir.")
+        return ask("Search YouTube for $query?") {
+            if (start(app) || start(web)) Reply("Searching YouTube for $query.") else Reply("I couldn't open YouTube, sir.")
+        }
     }
 
     private fun webSearch(query: String): Reply {
         if (query.isBlank()) return Reply("What should I search for, sir?")
         val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)))
-        return if (start(search) || start(web)) Reply("Searching for $query.") else Reply("I couldn't open a browser, sir.")
+        return ask("Search Google for $query?") {
+            if (start(search) || start(web)) Reply("Searching for $query.") else Reply("I couldn't open a browser, sir.")
+        }
     }
 
     private val callVerbs = setOf(
@@ -201,7 +227,9 @@ class CommandHandler(private val context: Context) {
         // Nomor yang disebut langsung: "telepon 0812 3456 7890".
         val digits = words.filter { w -> w.all { it.isDigit() || it == '+' } }.joinToString("")
         if (digits.length >= 5) {
-            return if (viaWa) openWhatsappChat(digits, digits) else phoneCall(digits, digits)
+            return ask("Call $digits" + (if (viaWa) " on WhatsApp?" else "?")) {
+                if (viaWa) openWhatsappChat(digits, digits) else phoneCall(digits, digits)
+            }
         }
 
         val name = words.filter { it !in callVerbs && it !in waWords && it !in callFillers }.joinToString(" ")
@@ -214,10 +242,15 @@ class CommandHandler(private val context: Context) {
         // Nomor biasa jika ada; jika tidak, nomor dari data WhatsApp kontak itu.
         val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact)
 
+        val who = contact.spokenName
         if (!viaWa) {
-            return if (number != null) phoneCall(number, contact.spokenName)
-            else Reply("${contact.spokenName} has no phone number, sir. Try saying on WhatsApp.")
+            return if (number != null) ask("Call $who?") { phoneCall(number, who) }
+            else Reply("$who has no phone number, sir. Try saying on WhatsApp.")
         }
+        return ask((if (video) "Video call " else "Call ") + "$who on WhatsApp?") { whatsappCall(contact, number, video) }
+    }
+
+    private fun whatsappCall(contact: Contacts.Contact, number: String?, video: Boolean): Reply {
         // Supaya konfirmasi "Start voice call?" dari WhatsApp ditekan otomatis.
         FirchAccessibility.arm(if (video) FirchAccessibility.Target.VIDEO_CALL else FirchAccessibility.Target.VOICE_CALL)
         if (!FirchAccessibility.isEnabled(context)) FirchBus.log("WA: aktifkan \"Telepon WA otomatis\" di Firch agar langsung tersambung")
@@ -258,11 +291,13 @@ class CommandHandler(private val context: Context) {
 
         val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact)
             ?: return Reply("${contact.spokenName} is not on WhatsApp in your contacts, sir.")
-        FirchBus.log("Pesan ke ${contact.name}: $message")
-        FirchAccessibility.arm(FirchAccessibility.Target.SEND)
-        if (!start(contacts.whatsappChatIntent(number, message))) return Reply("I couldn't open WhatsApp, sir.")
-        return if (FirchAccessibility.isEnabled(context)) Reply("Sending to ${contact.spokenName}: $message.")
-        else Reply("Your message to ${contact.spokenName} is ready. Tap send, sir.")
+        return ask("Send \"$message\" to ${contact.spokenName}?") {
+            FirchBus.log("Pesan ke ${contact.name}: $message")
+            FirchAccessibility.arm(FirchAccessibility.Target.SEND)
+            if (!start(contacts.whatsappChatIntent(number, message))) Reply("I couldn't open WhatsApp, sir.")
+            else if (FirchAccessibility.isEnabled(context)) Reply("Sending to ${contact.spokenName}: $message.")
+            else Reply("Your message to ${contact.spokenName} is ready. Tap send, sir.")
+        }
     }
 
     private fun openWhatsappChat(number: String, who: String): Reply =
@@ -284,7 +319,7 @@ class CommandHandler(private val context: Context) {
         if (cleanAppName(name).isEmpty()) return Reply("Which app should I open, sir?")
         val app = findApp(name, strict = false)
             ?: return Reply("I couldn't find an app called ${cleanAppName(name)}, sir.")
-        return launch(app)
+        return ask("Open ${app.first}?") { launch(app) }
     }
 
     private fun launch(app: Pair<String, String>): Reply {
