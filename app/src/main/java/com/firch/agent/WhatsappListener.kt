@@ -18,6 +18,7 @@ class WhatsappListener : NotificationListenerService() {
     /** Pesan siapa yang dibacakan. */
     enum class Mode(val label: String) {
         NICKNAMES("Kontak di Nama panggilan"),
+        SELECTED("Kontak pilihan saja"),
         ALL("Semua chat pribadi"),
         OFF("Mati")
     }
@@ -25,6 +26,7 @@ class WhatsappListener : NotificationListenerService() {
     companion object {
         private const val PREFS = "firch"
         private const val KEY_MODE = "announce_mode"
+        private const val KEY_SELECTED = "announce_selected"
 
         @Volatile
         private var lastKey = ""
@@ -35,6 +37,16 @@ class WhatsappListener : NotificationListenerService() {
 
         fun setMode(context: Context, mode: Mode) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_MODE, mode.name).apply()
+        }
+
+        /** Id kontak yang pesannya dibacakan pada mode [Mode.SELECTED]. */
+        fun selectedIds(context: Context): Set<Long> =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_SELECTED, emptySet())
+                .orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+
+        fun setSelectedIds(context: Context, ids: Set<Long>) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putStringSet(KEY_SELECTED, ids.map { it.toString() }.toSet()).apply()
         }
 
         fun isEnabled(context: Context): Boolean {
@@ -66,6 +78,7 @@ class WhatsappListener : NotificationListenerService() {
         lastKey = key
 
         if (mode == Mode.NICKNAMES && !isFavorite(sender)) return
+        if (mode == Mode.SELECTED && !isSelected(sender)) return
         if (Prefs.isQuiet(this)) {
             FirchBus.log("Pesan WA dari $sender (mode jangan ganggu, tidak dibacakan)")
             return
@@ -93,6 +106,14 @@ class WhatsappListener : NotificationListenerService() {
         }
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: return null
         return text to 0L
+    }
+
+    /** Pengirim adalah salah satu kontak pilihan (dicocokkan dengan namanya sekarang, jadi tetap jalan walau kontak diganti nama). */
+    private fun isSelected(sender: String): Boolean {
+        val ids = selectedIds(this)
+        if (ids.isEmpty()) return false
+        val target = Contacts.normalize(sender)
+        return Contacts(this).all().any { it.id in ids && Contacts.normalize(it.name) == target }
     }
 
     /** Pengirim adalah kontak yang punya nama panggilan di Firch. */

@@ -225,12 +225,7 @@ class MainActivity : Activity() {
         addView(row("💞", "Nama panggilan kontak", "\"babe\" → Sayang, \"mama\" → Ibu, …") {
             startActivity(Intent(this@MainActivity, NicknamesActivity::class.java))
         }.view)
-        announceRow = row("🔔", "Pesan WA yang dibacakan", "", trailing = "Ganti") {
-            val modes = WhatsappListener.Mode.values()
-            val next = modes[(WhatsappListener.mode(this@MainActivity).ordinal + 1) % modes.size]
-            WhatsappListener.setMode(this@MainActivity, next)
-            render()
-        }
+        announceRow = row("🔔", "Pesan WA yang dibacakan", "", trailing = "Ganti") { chooseAnnounceMode() }
         addView(announceRow.view)
         quietRow = row("🌙", "Jangan ganggu", "", trailing = "") {
             if (Prefs.isQuiet(this@MainActivity)) Prefs.setQuietUntil(this@MainActivity, 0L)
@@ -332,7 +327,13 @@ class MainActivity : Activity() {
         renderReminders()
 
         announceRow.view.visibility = if (canRead) View.VISIBLE else View.GONE
-        announceRow.subtitle.text = WhatsappListener.mode(this).label
+        val mode = WhatsappListener.mode(this)
+        announceRow.subtitle.text = if (mode == WhatsappListener.Mode.SELECTED) {
+            val ids = WhatsappListener.selectedIds(this)
+            val names = if (ids.isEmpty()) emptyList()
+            else runCatching { Contacts(this).all().filter { it.id in ids }.map { it.name } }.getOrDefault(emptyList())
+            if (names.isEmpty()) "Kontak pilihan: belum dipilih" else "Hanya dari: " + names.joinToString(", ")
+        } else mode.label
         announceRow.subtitle.visibility = View.VISIBLE
         quietRow.subtitle.text = if (quiet) "Aktif sampai $quietUntil · ketuk untuk matikan" else "Mati · ketuk untuk 1 jam"
         quietRow.subtitle.visibility = View.VISIBLE
@@ -345,6 +346,58 @@ class MainActivity : Activity() {
             updateRow.subtitle.visibility = View.VISIBLE
             updateRow.trailing.text = if (newer != null) "Perbarui" else ""
         }
+    }
+
+    /** Pilih siapa yang pesannya dibacakan; "Kontak pilihan saja" lanjut ke daftar kontak. */
+    private fun chooseAnnounceMode() {
+        val modes = WhatsappListener.Mode.values()
+        val current = WhatsappListener.mode(this).ordinal
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Bacakan pesan WA dari")
+            .setSingleChoiceItems(modes.map { it.label }.toTypedArray(), current) { dialog, which ->
+                dialog.dismiss()
+                if (modes[which] == WhatsappListener.Mode.SELECTED) chooseContacts()
+                else {
+                    WhatsappListener.setMode(this, modes[which])
+                    render()
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun chooseContacts() {
+        val contacts = Contacts(this)
+        if (!contacts.hasPermission) {
+            toast("Firch butuh izin Kontak dulu")
+            requestBasicPermissions()
+            return
+        }
+        val selected = WhatsappListener.selectedIds(this).toMutableSet()
+        // Yang sudah dipilih di atas, sisanya urut abjad.
+        val all = contacts.all().sortedWith(compareBy({ it.id !in selected }, { it.name.lowercase() }))
+        if (all.isEmpty()) {
+            toast("Tidak ada kontak")
+            return
+        }
+        val checked = BooleanArray(all.size) { all[it].id in selected }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Pilih kontak")
+            .setMultiChoiceItems(all.map { it.name }.toTypedArray(), checked) { _, which, isChecked ->
+                if (isChecked) selected += all[which].id else selected -= all[which].id
+            }
+            .setPositiveButton("Simpan") { _, _ ->
+                if (selected.isEmpty()) {
+                    toast("Belum ada kontak yang dipilih")
+                    return@setPositiveButton
+                }
+                WhatsappListener.setSelectedIds(this, selected)
+                WhatsappListener.setMode(this, WhatsappListener.Mode.SELECTED)
+                toast("Hanya pesan dari kontak pilihan yang dibacakan")
+                render()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private enum class Who { USER, FIRCH, SYSTEM }
