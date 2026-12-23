@@ -1,0 +1,157 @@
+package com.firch.agent
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.ContactsContract
+import org.json.JSONObject
+
+/**
+ * Kontak di HP: mencari kontak dari nama yang diucapkan (toleran salah eja, emoji diabaikan),
+ * nama panggilan buatan sendiri ("babe" → "Ayng❤️"), dan panggilan WhatsApp.
+ * Nama panggilan hanya disimpan di HP, tidak pernah di kode.
+ */
+class Contacts(private val context: Context) {
+
+    data class Contact(val id: Long, val name: String, val numbers: List<String>) {
+        /** Nama tanpa emoji, untuk diucapkan Firch. */
+        val spokenName: String get() = name.replace(Regex("[^\\p{L}\\p{N} ]"), "").trim().ifEmpty { name }
+    }
+
+    companion object {
+        private const val WA_VOICE = "vnd.android.cursor.item/vnd.com.whatsapp.voip.call"
+        private const val WA_VIDEO = "vnd.android.cursor.item/vnd.com.whatsapp.video.call"
+        private const val PREFS = "firch"
+        private const val KEY_NICKNAMES = "nicknames"
+
+        fun normalize(s: String): String =
+            s.lowercase().replace(Regex("[^\\p{L}\\p{N} ]"), " ").replace(Regex("\\s+"), " ").trim()
+    }
+
+    private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    val hasPermission: Boolean
+        get() = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+
+    // ---- Nama panggilan ----
+
+    /** nama panggilan → nama kontak persis seperti di daftar kontak. */
+    fun nicknames(): Map<String, String> {
+        val json = JSONObject(prefs.getString(KEY_NICKNAMES, "{}") ?: "{}")
+        return json.keys().asSequence().associateWith { json.getString(it) }
+    }
+
+    fun setNickname(nickname: String, contactName: String) = saveNicknames(nicknames() + (normalize(nickname) to contactName))
+
+    fun removeNickname(nickname: String) = saveNicknames(nicknames() - nickname)
+
+    private fun saveNicknames(map: Map<String, String>) {
+        prefs.edit().putString(KEY_NICKNAMES, JSONObject(map).toString()).apply()
+    }
+
+    // ---- Pencarian ----
+
+    /** Kontak yang paling cocok dengan [spoken]; nama panggilan diperiksa lebih dulu. */
+    fun find(spoken: String): Contact? {
+        val target = normalize(spoken)
+        if (target.isEmpty()) return null
+        val contacts = all()
+
+        val nick = nicknames().entries
+            .map { it to score(it.key, target) }
+            .filter { (_, s) -> s <= tolerance(target) }
+            .minByOrNull { (_, s) -> s }?.first
+        if (nick != null) {
+            contacts.firstOrNull { it.name == nick.value }?.let { return it }
+        }
+        return bestMatch(contacts, target)
+    }
+
+    /** Mencari kontak dari nama yang diketik (dipakai saat membuat nama panggilan). */
+    fun findByName(name: String): Contact? = bestMatch(all(), normalize(name))
+
+    private fun bestMatch(contacts: List<Contact>, target: String): Contact? =
+        contacts.map { it to score(normalize(it.name), target) }
+            .filter { (_, s) -> s <= tolerance(target) }
+            .minByOrNull { (_, s) -> s }?.first
+
+    /** 0 = sama, 1 = awalan/kata pertama sama, selebihnya jarak edit + 1 (pakai yang terkecil). */
+    private fun score(name: String, target: String): Int {
+        val full = name.replace(" ", "")
+        val t = target.replace(" ", "")
+        if (full.isEmpty()) return Int.MAX_VALUE
+        if (full == t) return 0
+        val first = name.substringBefore(" ")
+        if (first == t || (t.length >= 3 && full.startsWith(t))) return 1
+        return minOf(levenshtein(full, t), levenshtein(first, t)) + 1
+    }
+
+    /** Berapa salah eja yang masih diterima: "ayang" boleh untuk "Ayng". */
+    private fun tolerance(target: String): Int = 1 + maxOf(1, target.replace(" ", "").length / 4)
+
+    fun all(): List<Contact> {
+        if (!hasPermission) return emptyList()
+        val result = LinkedHashMap<Long, Contact>()
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER
+            ),
+            null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                val name = c.getString(1) ?: continue
+                val number = c.getString(2) ?: continue
+                val old = result[id]
+                result[id] = if (old == null) Contact(id, name, listOf(number)) else old.copy(numbers = old.numbers + number)
+            }
+        }
+        return result.values.toList()
+    }
+
+    // ---- WhatsApp ----
+
+    /** Intent yang langsung memulai panggilan WhatsApp, atau null jika kontak ini tidak terhubung ke WhatsApp. */
+    fun whatsappCallIntent(contact: Contact, video: Boolean): Intent? {
+        val mime = if (video) WA_VIDEO else WA_VOICE
+        val dataId = context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID),
+            "${ContactsContract.Data.CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(contact.id.toString(), mime),
+            null
+        )?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
+        return Intent(Intent.ACTION_VIEW)
+            .setDataAndType(Uri.parse("content://com.android.contacts/data/$dataId"), mime)
+            .setPackage("com.whatsapp")
+    }
+
+    /** Membuka chat WhatsApp dengan nomor ini (cadangan jika panggilan langsung tidak bisa). */
+    fun whatsappChatIntent(number: String): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + internationalNumber(number))).setPackage("com.whatsapp")
+
+    /** 0831… → 62831… (nomor lokal dianggap nomor Indonesia). */
+    private fun internationalNumber(number: String): String {
+        val digits = number.filter { it.isDigit() }
+        return if (digits.startsWith("0")) "62" + digits.drop(1) else digits
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]
+            dp[0] = i
+            for (j in 1..b.length) {
+                val tmp = dp[j]
+                dp[j] = minOf(dp[j] + 1, dp[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
+                prev = tmp
+            }
+        }
+        return dp[b.length]
+    }
+}

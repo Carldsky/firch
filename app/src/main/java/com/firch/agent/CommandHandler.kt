@@ -1,5 +1,6 @@
 package com.firch.agent
 
+import android.Manifest
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -24,6 +25,8 @@ data class Reply(val speech: String, val stop: Boolean = false)
  * Setiap fungsi perintah mengembalikan null jika kalimatnya bukan untuknya.
  */
 class CommandHandler(private val context: Context) {
+
+    private val contacts = Contacts(context)
 
     fun execute(alternatives: List<String>): Reply {
         val texts = alternatives.map { WakeWord.normalize(it) }.filter { it.isNotBlank() }
@@ -51,7 +54,8 @@ class CommandHandler(private val context: Context) {
             has("baterai", "battery", "batre") -> battery()
             has("volume", "suara") && volumeDirection(words) != 0 -> volume(volumeDirection(words) > 0)
             has("youtube") -> youtube(text)
-            has("telepon", "telpon", "call", "panggil") && Regex("\\d{5,}").containsMatchIn(text.replace(" ", "")) -> dial(text)
+            // "telpon ayang di wa", "call my babe from whatsapp", "vc ayang", "telepon 0812…"
+            words.any { it in callVerbs } && words.first() !in openVerbs -> call(words)
             // Kata "buka/open" boleh di mana saja: "yo open my google bro".
             words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))
             words.first() in setOf("cari", "search", "google", "carikan") -> webSearch(words.drop(1).joinToString(" "))
@@ -162,9 +166,53 @@ class CommandHandler(private val context: Context) {
         return if (start(search) || start(web)) Reply("Searching for $query.") else Reply("I couldn't open a browser, sir.")
     }
 
-    private fun dial(text: String): Reply {
-        val number = Regex("[+\\d]{5,}").find(text.replace(" ", ""))?.value ?: return Reply("Which number, sir?")
-        return if (start(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))) Reply("Dialing.") else Reply("I couldn't open the dialer, sir.")
+    private val callVerbs = setOf(
+        "telepon", "telpon", "telfon", "nelpon", "nelfon", "tlp", "telp", "call", "panggil", "hubungi", "vc", "videocall"
+    )
+    private val waWords = setOf("wa", "whatsapp", "watsap", "whatsap", "wasap", "wassap", "whats", "app")
+    private val callFillers = setOf(
+        "di", "via", "lewat", "pakai", "pake", "on", "from", "with", "using", "by", "in", "ke", "dengan", "to", "make", "a",
+        "the", "my", "video", "voice", "dong", "tolong", "please", "coba", "firch", "sir", "yo", "bro", "aku", "saya", "ku",
+        "gue", "gw", "ya", "deh", "sekarang", "now"
+    )
+
+    private fun call(words: List<String>): Reply {
+        val video = words.any { it == "vc" || it == "video" || it == "videocall" }
+        val viaWa = video || words.any { it in waWords && it != "app" }
+
+        // Nomor yang disebut langsung: "telepon 0812 3456 7890".
+        val digits = words.filter { w -> w.all { it.isDigit() || it == '+' } }.joinToString("")
+        if (digits.length >= 5) {
+            return if (viaWa) openWhatsappChat(digits, digits) else phoneCall(digits, digits)
+        }
+
+        val name = words.filter { it !in callVerbs && it !in waWords && it !in callFillers }.joinToString(" ")
+        if (name.isEmpty()) return Reply("Who should I call, sir?")
+        if (!contacts.hasPermission) return Reply("I need permission to read your contacts. Please open Firch, sir.")
+        val contact = contacts.find(name) ?: return Reply("I couldn't find $name in your contacts, sir.")
+        val number = contact.numbers.firstOrNull() ?: return Reply("${contact.spokenName} has no phone number, sir.")
+
+        if (!viaWa) return phoneCall(number, contact.spokenName)
+        val direct = contacts.whatsappCallIntent(contact, video)
+        if (direct != null && start(direct)) {
+            return Reply((if (video) "Video calling " else "Calling ") + "${contact.spokenName} on WhatsApp.")
+        }
+        return openWhatsappChat(number, contact.spokenName)
+    }
+
+    private fun openWhatsappChat(number: String, who: String): Reply =
+        if (start(contacts.whatsappChatIntent(number))) Reply("I opened your WhatsApp chat with $who. Tap call, sir.")
+        else Reply("I couldn't open WhatsApp, sir.")
+
+    /** Langsung menelepon jika izin Telepon diberikan; jika tidak, membuka layar telepon dengan nomornya. */
+    private fun phoneCall(number: String, who: String): Reply {
+        val canCall = context.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val uri = Uri.parse("tel:" + Uri.encode(number))
+        return when {
+            canCall && start(Intent(Intent.ACTION_CALL, uri)) -> Reply("Calling $who.")
+            start(Intent(Intent.ACTION_DIAL, uri)) -> Reply("Dialing $who. Tap call, sir.")
+            else -> Reply("I couldn't open the dialer, sir.")
+        }
     }
 
     private fun openApp(name: String): Reply {

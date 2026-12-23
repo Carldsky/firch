@@ -11,6 +11,9 @@
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Untuk mengunduh dan memasang pembaruan Firch dari GitHub. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Untuk "telpon ayang di WA": membaca kontak dan menelepon langsung. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <queries>
@@ -28,6 +31,7 @@
             <action android:name="android.intent.action.WEB_SEARCH" />
         </intent>
         <package android:name="com.google.android.youtube" />
+        <package android:name="com.whatsapp" />
     </queries>
 
     <application
