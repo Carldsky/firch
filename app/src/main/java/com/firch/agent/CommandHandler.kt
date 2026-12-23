@@ -213,6 +213,7 @@ class CommandHandler(private val context: Context) {
         if (direct != null && start(direct)) {
             return Reply((if (video) "Video calling " else "Calling ") + "${contact.spokenName} on WhatsApp.")
         }
+        if (direct != null) FirchBus.log("WA: panggilan langsung ditolak WhatsApp, membuka chat")
         return openWhatsappChat(number, contact.spokenName)
     }
 

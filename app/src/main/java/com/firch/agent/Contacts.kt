@@ -119,16 +119,42 @@ class Contacts(private val context: Context) {
     /** Intent yang langsung memulai panggilan WhatsApp, atau null jika kontak ini tidak terhubung ke WhatsApp. */
     fun whatsappCallIntent(contact: Contact, video: Boolean): Intent? {
         val mime = if (video) WA_VIDEO else WA_VOICE
-        val dataId = context.contentResolver.query(
+        val byContact = context.contentResolver.query(
             ContactsContract.Data.CONTENT_URI,
             arrayOf(ContactsContract.Data._ID),
             "${ContactsContract.Data.CONTACT_ID}=? AND ${ContactsContract.Data.MIMETYPE}=?",
             arrayOf(contact.id.toString(), mime),
             null
-        )?.use { if (it.moveToFirst()) it.getLong(0) else null } ?: return null
+        )?.use { if (it.moveToFirst()) it.getLong(0) else null }
+        // Kontak WhatsApp kadang tidak tergabung dengan kontak HP: cari lewat nomornya.
+        val dataId = byContact ?: findWhatsappDataByNumber(contact, mime)
+        if (dataId == null) {
+            FirchBus.log("WA: ${contact.spokenName} tidak ditemukan di kontak WhatsApp")
+            return null
+        }
+        FirchBus.log("WA: panggilan langsung (" + (if (byContact != null) "kontak" else "nomor") + ")")
         return Intent(Intent.ACTION_VIEW)
             .setDataAndType(Uri.parse("content://com.android.contacts/data/$dataId"), mime)
             .setPackage("com.whatsapp")
+    }
+
+    /** Baris data WhatsApp (DATA1 = "62831…@s.whatsapp.net") yang nomornya sama dengan salah satu nomor kontak. */
+    private fun findWhatsappDataByNumber(contact: Contact, mime: String): Long? {
+        val wanted = contact.numbers.map { internationalNumber(it) }.filter { it.length >= 8 }.toSet()
+        if (wanted.isEmpty()) return null
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(ContactsContract.Data._ID, ContactsContract.Data.DATA1),
+            "${ContactsContract.Data.MIMETYPE}=?",
+            arrayOf(mime),
+            null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val waNumber = (c.getString(1) ?: continue).substringBefore("@").filter { it.isDigit() }
+                if (waNumber in wanted) return c.getLong(0)
+            }
+        }
+        return null
     }
 
     /** Membuka chat WhatsApp dengan nomor ini (cadangan jika panggilan langsung tidak bisa). */
