@@ -32,16 +32,26 @@ internal fun CommandHandler.youtube(text: String): Reply {
 
 // ---- Musik ----
 
-internal val playVerbs = setOf("putar", "putarkan", "puter", "puterin", "play", "setel", "setelin", "mainkan", "nyetel")
+internal val playVerbs = setOf(
+    "putar", "putarkan", "putarin", "puter", "puterin", "puterkan", "play", "playing", "setel", "setelin", "mainkan", "nyetel"
+)
 internal val songWords = setOf(
     "lagu", "lagunya", "song", "songs", "music", "musik", "the", "a", "some", "dong", "tolong", "coba", "aku", "saya", "me"
 )
 internal val trailingWords = setOf("di", "on", "pakai", "pake", "lewat", "via", "in", "with", "using", "dong", "ya", "app", "aplikasi")
 
-internal data class MusicApp(val name: String, val pkg: String)
+/** [pkg] kosong = dicari dari nama aplikasi di HP ([labels]), untuk aplikasi tanpa package tetap. */
+internal data class MusicApp(val name: String, val pkg: String, val labels: List<String> = emptyList())
 
-/** Kata yang diucapkan → aplikasi musik. Urutan = pilihan otomatis jika tidak disebut. */
+private val archiveMusic = MusicApp("ArchiveMusic", "", listOf("archivemusic", "archivemusik", "archivetune", "archive"))
+
+/** Kata yang diucapkan → aplikasi musik. Urutan = pilihan otomatis jika tidak disebut (ArchiveMusic dulu). */
 internal val musicApps = linkedMapOf(
+    "archive music" to archiveMusic,
+    "archivemusic" to archiveMusic,
+    "archive musik" to archiveMusic,
+    "arsip musik" to archiveMusic,
+    "archive" to archiveMusic,
     "spotify" to MusicApp("Spotify", "com.spotify.music"),
     "youtube music" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
     "yt music" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
@@ -53,10 +63,26 @@ internal val musicApps = linkedMapOf(
     "soundcloud" to MusicApp("SoundCloud", "com.soundcloud.android")
 )
 
-internal fun CommandHandler.installed(pkg: String) = context.packageManager.getLaunchIntentForPackage(pkg) != null
+internal fun CommandHandler.installed(pkg: String) = pkg.isNotEmpty() && context.packageManager.getLaunchIntentForPackage(pkg) != null
+
+/** Package aplikasi musik di HP ini (ArchiveMusic dicari lewat namanya), atau null jika tidak terpasang. */
+internal fun CommandHandler.resolve(app: MusicApp): MusicApp? {
+    if (app.labels.isEmpty()) return app.takeIf { installed(it.pkg) }
+    val found = installedApps().firstOrNull { (label, _) ->
+        val l = label.lowercase().replace(" ", "")
+        app.labels.any { l.contains(it) }
+    } ?: return null
+    return MusicApp(found.first, found.second)
+}
+
+internal fun CommandHandler.defaultMusicApp(): MusicApp? = musicApps.values.distinct().firstNotNullOfOrNull { resolve(it) }
+
+private val anySong = setOf(
+    "terserah", "bebas", "apa aja", "apa saja", "random", "acak", "anything", "whatever", "surprise me", "terserah kamu", "yang mana aja"
+)
 
 internal fun CommandHandler.playMusic(text: String): Reply {
-    val named = musicApps.entries.firstOrNull { text.contains(it.key) }
+    val named = musicApps.entries.filter { text.contains(it.key) }.maxByOrNull { it.key.length }
     val query = (named?.let { text.replace(it.key, " ") } ?: text)
         .split(" ").filter { it.isNotEmpty() }
         .dropWhile { it in playVerbs || it in songWords }
@@ -64,38 +90,66 @@ internal fun CommandHandler.playMusic(text: String): Reply {
         .dropWhile { it in trailingWords }
         .joinToString(" ")
     remember { s -> playMusic("play $s" + (named?.let { " on ${it.key}" } ?: "")) }
-    if (query.isEmpty()) {
-        // "play music on youtube music": buka aplikasinya lalu mulai putar.
-        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        // "putar musik" saja: lanjutkan yang terakhir; kalau tidak ada, buka aplikasi musik pertama dan putar.
-        if (named == null && am.isMusicActive) return Reply(t("Music is already playing, sir.", "Musiknya sudah jalan."))
-        val app = named?.value?.takeIf { installed(it.pkg) } ?: musicApps.values.distinct().firstOrNull { installed(it.pkg) }
-            ?: return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
-        val open = context.packageManager.getLaunchIntentForPackage(app.pkg) ?: return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
-        if (!start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
-        ensurePlaying(null)
-        return Reply(t("Playing music on ${app.name}.", "Memutar musik di ${app.name}."))
-    }
 
     val app = when {
-        named != null && installed(named.value.pkg) -> named.value
-        named != null -> return Reply(t("${named.value.name} is not installed, sir.", "${named.value.name} belum terpasang."))
-        else -> musicApps.values.distinct().firstOrNull { installed(it.pkg) }
+        named != null -> resolve(named.value) ?: return Reply(t("${named.value.name} is not installed, sir.", "${named.value.name} belum terpasang."))
+        else -> defaultMusicApp()
     }
-    val intent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+    if (app == null) {
+        if (query.isEmpty()) return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
+        return youtube("putar $query di youtube")
+    }
+    if (query.isEmpty()) {
+        // "play music": buka aplikasinya, lalu tanya mau lagu apa.
+        val open = context.packageManager.getLaunchIntentForPackage(app.pkg)
+        if (open == null || !start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
+        noteApp(app)
+        return followUp(t("${app.name} is open. What song should I play, sir?", "${app.name} sudah terbuka. Mau lagu apa?")) { ans ->
+            if (ans in anySong) {
+                ensurePlaying(null)
+                Reply(t("Alright, playing something on ${app.name}.", "Oke, kuputarkan musik di ${app.name}."))
+            } else playSong(app, ans.split(" ").dropWhile { it in playVerbs || it in songWords }.joinToString(" ").ifEmpty { ans })
+        }
+    }
+    return playSong(app, query)
+}
+
+private fun CommandHandler.noteApp(app: MusicApp) {
+    lastAppPkg = app.pkg
+    lastAppName = app.name
+    lastAppAt = System.currentTimeMillis()
+}
+
+/**
+ * Memutar [query] di [app]. Aplikasi yang mendukung "putar dari pencarian" (Spotify, …) langsung memutar;
+ * yang lain (ArchiveMusic, …) dibuka, lalu Firch mengetik judulnya di kolom cari dan menekan hasil yang cocok.
+ */
+internal fun CommandHandler.playSong(app: MusicApp, query: String): Reply {
+    val where = t(" on ${app.name}", " di ${app.name}")
+    val search = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
         .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
         .putExtra(SearchManager.QUERY, query)
-    if (app != null) intent.setPackage(app.pkg)
-    else if (context.packageManager.resolveActivity(intent, 0) == null) return youtube("putar $query di youtube")
-
-    val where = app?.let { t(" on ${it.name}", " di ${it.name}") } ?: ""
-    return ask(t("Play $query$where?", "Putar $query$where?")) {
-        if (start(intent)) {
-            ensurePlaying(query)
-            Reply(t("Playing $query$where.", "Memutar $query$where."))
-        }
-        else Reply(t("I couldn't play music, sir.", "Musiknya gak bisa diputar."))
+        .setPackage(app.pkg)
+    val direct = app.labels.isEmpty() && context.packageManager.resolveActivity(search, 0) != null
+    noteApp(app)
+    if (direct) {
+        if (!start(search)) return Reply(t("I couldn't play music, sir.", "Musiknya gak bisa diputar."))
+        ensurePlaying(query)
+        return Reply(t("Playing $query$where.", "Memutar $query$where."))
     }
+    if (!ScreenControl.available) return needAccessibility()
+    val inFront = ScreenControl.foregroundPackage() == app.pkg
+    if (!inFront) {
+        val open = context.packageManager.getLaunchIntentForPackage(app.pkg)
+        if (open == null || !start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
+    }
+    main.postDelayed({
+        ScreenControl.searchInApp(query) { ok ->
+            if (ok) ensurePlaying(query, force = true)
+            else sayLater(t("I couldn't find the search box in ${app.name}, sir.", "Kolom cari di ${app.name} gak ketemu."))
+        }
+    }, if (inFront) 300L else 2500L)
+    return Reply(t("Looking for $query$where.", "Mencari $query$where."))
 }
 
 /** Tombol media (pause, next, …) ke aplikasi musik yang sedang aktif; jalan juga saat HP terkunci. */
@@ -125,10 +179,11 @@ internal fun CommandHandler.webSearch(query: String): Reply {
  * Beberapa aplikasi (mis. YouTube Music) hanya menampilkan hasil pencarian tanpa memutar.
  * Jika setelah beberapa detik belum ada musik: tekan tombol "Play" / hasil teratas, lalu tombol media Play.
  */
-internal fun CommandHandler.ensurePlaying(query: String?) {
+internal fun CommandHandler.ensurePlaying(query: String?, force: Boolean = false) {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     main.postDelayed({
-        if (am.isMusicActive || needsUnlock()) return@postDelayed
+        // force: lagu baru dicari, tekan hasilnya walau lagu lain masih berbunyi.
+        if ((am.isMusicActive && !force) || needsUnlock()) return@postDelayed
         // Hasil yang cocok dengan judul dulu (paling tepat), lalu tombol Play/Shuffle.
         val tapped = ScreenControl.available && (
             (query != null && ScreenControl.clickResult(query) != null) ||
@@ -136,10 +191,10 @@ internal fun CommandHandler.ensurePlaying(query: String?) {
             )
         FirchBus.log(if (tapped) "Musik belum mulai: menekan Play" else "Musik belum mulai: tombol media Play")
         main.postDelayed({
-            if (!am.isMusicActive) {
+            if (!am.isMusicActive && !(force && tapped)) {
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
                 am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
             }
         }, if (tapped) 2500L else 0L)
-    }, 4000L)
+    }, if (force) 3000L else 4000L)
 }

@@ -57,7 +57,7 @@ internal fun scrollDirection(words: List<String>): ScreenControl.Direction? = wh
     else -> null
 }
 
-private fun CommandHandler.needAccessibility() = Reply(
+internal fun CommandHandler.needAccessibility() = Reply(
     t(
         "To control apps, please turn on the Firch accessibility service in the Firch app, sir.",
         "Aktifkan dulu layanan aksesibilitas Firch di aplikasi Firch."
