@@ -101,6 +101,11 @@ object Talk {
         listOf("Sama-sama, bos.", "Kapan aja.", "Dengan senang hati.", "Senang bisa bantu.", "Santai aja.")
     )
 
+    fun isThatAll() = pick(
+        listOf("That's all, sir?", "Anything else, sir?", "Is that all, sir?"),
+        listOf("Udah itu aja?", "Ada lagi?", "Itu aja, bos?")
+    )
+
     fun thinking() = pick(
         listOf("Hmm, let me think.", "Let me think.", "One moment.", "Hmm."),
         listOf("Hmm, sebentar.", "Aku pikir dulu.", "Sebentar ya.", "Hmm.")

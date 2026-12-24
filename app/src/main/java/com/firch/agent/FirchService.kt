@@ -110,6 +110,18 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     private fun inWindow() = SystemClock.elapsedRealtime() < windowUntil
 
+    /** Firch sudah bertanya "That's all, sir?" setelah kamu diam 1 menit; tidak dijawab 15 detik = selesai. */
+    private var askedDone = false
+    private val askDoneMs = 15_000L
+
+    private fun endSession() {
+        askedDone = false
+        windowUntil = 0L
+        continuing = false
+        followUp = null
+        listen(Mode.WAKE)
+    }
+
     /** Kembali mendengarkan perintah jika masih dalam 1 menit itu; jika tidak, tunggu "Hello Firch". */
     private fun resume() {
         if (inWindow()) {
@@ -632,6 +644,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private fun onWake(heard: String, rest: String) {
         FirchBus.log("Terdengar: $heard")
         commandRetries = 0
+        askedDone = false
         // Sejak dipanggil, Firch mendengarkan semua perintah sampai kamu diam 1 menit.
         windowUntil = SystemClock.elapsedRealtime() + windowMs
         if (rest.split(" ").count { it.length > 1 } >= 2) {
@@ -652,8 +665,17 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                     continuing = true
                     listen(Mode.COMMAND)
                 }
-                // Percakapan berlanjut tapi kamu diam: kembali menunggu "Hello Firch" tanpa bicara.
-                wasContinuing -> listen(Mode.WAKE)
+                // Diam 1 menit: tanya dulu "That's all, sir?" dan tunggu 15 detik.
+                wasContinuing && !askedDone -> {
+                    askedDone = true
+                    say(Talk.isThatAll()) {
+                        windowUntil = SystemClock.elapsedRealtime() + askDoneMs
+                        continuing = true
+                        listen(Mode.COMMAND)
+                    }
+                }
+                // Tidak dijawab 15 detik: berarti sudah.
+                wasContinuing -> endSession()
                 commandRetries++ < 1 -> listen(Mode.COMMAND)
                 followUp != null -> {
                     followUp = null
@@ -662,6 +684,23 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 else -> say(Talk.goodbye()) { listen(Mode.WAKE) }
             }
             return
+        }
+        // Jawaban atas "That's all, sir?": "ya/udah" = selesai, "belum/no" = lanjut; perintah lain langsung dikerjakan.
+        if (askedDone) {
+            askedDone = false
+            val first = WakeWord.normalize(texts.first())
+            val notYet = first.split(" ").any { it in setOf("belum", "masih", "not", "wait", "tunggu", "bentar", "sebentar") }
+            val answer = if (notYet) false else YesNo.parse(first)
+            val short = first.split(" ").size <= 3
+            if (short && (answer == true || first in setOf("udah", "sudah", "cukup", "selesai", "that s all", "thats all", "done"))) {
+                say(Lang.t("Alright, sir. Call me if you need me.", "Oke, panggil aja kalau perlu.")) { endSession() }
+                return
+            }
+            if (short && answer == false) {
+                windowUntil = SystemClock.elapsedRealtime() + windowMs
+                say(Lang.t("Okay, I'm listening.", "Oke, aku dengerin.")) { continuing = true; listen(Mode.COMMAND) }
+                return
+            }
         }
         // Kamu bicara: hitungan 1 menit diulang (kecuali saat musik diputar, supaya lirik lagu tidak membuatnya terus menyala).
         if (!audio.isMusicActive) windowUntil = SystemClock.elapsedRealtime() + windowMs
