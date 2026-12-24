@@ -33,7 +33,8 @@ object WakeWord {
         "hello are you there", "hey are you there", "kamu di sana", "kamu disana", "masih di sana", "masih disana",
         "kamu masih di sana", "kamu masih disana", "masih dengar", "masih denger", "kamu dengar", "kamu denger",
         "dengar gak", "denger gak", "denger nggak", "dengar nggak", "kamu dengar aku", "kamu denger aku", "halo halo",
-        "hello hello", "hey hey", "yo yo", "p", "pe", "woi firch", "oke", "ok", "okay"
+        "hello hello", "hey hey", "yo yo", "p", "pe", "woi firch", "oke", "ok", "okay",
+        "you up", "sup", "wassup", "what s up", "whats up", "hey you", "yo firch", "oy firch", "halo firch", "hello firch", "hey firch", "you still with me", "still with me", "are you with me", "kamu masih dengerin", "masih nyala", "masih hidup", "ada orang", "ada orang gak", "knock knock", "anybody there", "anyone there", "tes tes", "mic check", "hello there", "hi there", "psst", "hey buddy", "oi bro"
     )
 
     private val wakeUps = listOf(

@@ -33,7 +33,8 @@ internal fun CommandHandler.youtube(text: String): Reply {
 // ---- Musik ----
 
 internal val playVerbs = setOf(
-    "putar", "putarkan", "putarin", "puter", "puterin", "puterkan", "play", "playing", "setel", "setelin", "mainkan", "nyetel"
+    "putar", "putarkan", "putarin", "puter", "puterin", "puterkan", "play", "playing", "setel", "setelin", "mainkan", "nyetel",
+        "mutar", "muter", "mutarin", "setelkan", "mainin", "stream", "blast"
 )
 internal val songWords = setOf(
     "lagu", "lagunya", "song", "songs", "music", "musik", "the", "a", "some", "dong", "tolong", "coba", "aku", "saya", "me"

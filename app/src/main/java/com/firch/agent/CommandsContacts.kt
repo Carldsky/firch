@@ -9,7 +9,8 @@ import com.firch.agent.Lang.t
 // Perintah kontak: telepon, WhatsApp, pesan, dan chat yang sedang terbuka.
 
 internal val callVerbs = setOf(
-    "telepon", "telpon", "telfon", "nelpon", "nelfon", "tlp", "telp", "call", "panggil", "hubungi", "vc", "videocall"
+    "telepon", "telpon", "telfon", "nelpon", "nelfon", "tlp", "telp", "call", "panggil", "hubungi", "vc", "videocall",
+        "dial", "nelepon", "neleponin", "telponin", "telfonin", "hubungin", "facetime", "teleponin", "nelponin", "vidcall"
 )
 internal val waWords = setOf("wa", "whatsapp", "watsap", "whatsap", "wasap", "wassap", "whats", "app")
 internal val callFillers = setOf(
@@ -78,7 +79,8 @@ internal fun CommandHandler.whatsappCall(contact: Contacts.Contact, number: Stri
 
 internal val messageStarts = setOf(
     "text", "chat", "message", "msg", "pesan", "kirim", "send", "sms", "kirimin", "kirimkan", "tell", "bilang",
-    "bilangin", "kabari", "kabarin", "kasih", "write", "tulis"
+    "bilangin", "kabari", "kabarin", "kasih", "write", "tulis",
+        "dm", "chatin", "chattin", "japri", "kabarkan", "sampaikan", "sampein", "sampaiin"
 )
 internal val messageLead = messageStarts + setOf(
     "a", "an", "pesan", "message", "msg", "massage", "wa", "whatsapp", "to", "ke", "untuk", "buat", "my", "the", "on",

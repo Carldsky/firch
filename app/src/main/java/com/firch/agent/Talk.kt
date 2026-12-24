@@ -36,23 +36,29 @@ object Talk {
         val h = hour()
         val base = when {
             longAway -> pick(
-                listOf("Welcome back, sir. What can I do for you?", "Good to hear from you again, sir."),
-                listOf("Halo lagi, bos. Ada yang bisa kubantu?", "Senang dengar suaramu lagi. Mau apa?")
+                listOf("Welcome back, sir. What can I do for you?", "Good to hear from you again, sir.", "Long time no see, sir. What's up?",
+                    "There you are, sir. What do you need?", "Missed you, sir. How can I help?", "Back again, sir? What's the plan?"),
+                listOf("Halo lagi, bos. Ada yang bisa kubantu?", "Senang dengar suaramu lagi. Mau apa?", "Lama gak ngobrol, bos. Ada apa?")
             )
             firstToday && h in 4..10 -> pick(
-                listOf("Good morning, sir. How can I help?", "Morning, sir. What's first today?"),
-                listOf("Selamat pagi, bos. Ada yang bisa kubantu?", "Pagi! Mau mulai dari mana hari ini?")
+                listOf("Good morning, sir. How can I help?", "Morning, sir. What's first today?", "Good morning, sir. Ready for the day?",
+                    "Rise and shine, sir. What do you need?", "Morning! How did you sleep, sir?", "Good morning. Let's make today a good one, sir."),
+                listOf("Selamat pagi, bos. Ada yang bisa kubantu?", "Pagi! Mau mulai dari mana hari ini?", "Pagi, bos. Siap tempur?")
             )
             h == 23 || h in 0..3 -> pick(
-                listOf("You're up late, sir. What do you need?", "Still awake, sir? How can I help?"),
-                listOf("Belum tidur, bos? Butuh apa?", "Masih melek nih. Ada yang bisa kubantu?")
+                listOf("You're up late, sir. What do you need?", "Still awake, sir? How can I help?", "Late night, sir? What can I do?",
+                    "Burning the midnight oil, sir?", "Can't sleep, sir? I'm here.", "Night owl mode, sir. What's up?"),
+                listOf("Belum tidur, bos? Butuh apa?", "Masih melek nih. Ada yang bisa kubantu?", "Begadang ya, bos? Ada apa?")
             )
             else -> pick(
                 listOf(
                     "Yes sir?", "I'm listening, sir.", "Yes sir, how can I help?", "What can I do for you, sir?",
-                    "At your service, sir.", "Right here, sir.", "Go ahead, sir."
+                    "At your service, sir.", "Right here, sir.", "Go ahead, sir.", "What's up, sir?", "How can I help, sir?",
+                    "Ready when you are, sir.", "You called, sir?", "I'm all ears, sir.", "What do you need, sir?",
+                    "Firch here. What's up?", "Standing by, sir.", "Talk to me, sir.", "Hey, sir. What's the plan?",
+                    "Yes? What can I do?", "Here, sir. Fire away.", "Reporting in, sir."
                 ),
-                listOf("Ya, bos?", "Aku dengar.", "Iya, ada apa?", "Ada yang bisa kubantu?", "Siap, bos.", "Aku di sini.", "Silakan.")
+                listOf("Ya, bos?", "Aku dengar.", "Iya, ada apa?", "Ada yang bisa kubantu?", "Siap, bos.", "Aku di sini.", "Silakan.", "Kenapa, bos?")
             )
         }
         val battery = runCatching {
@@ -67,37 +73,45 @@ object Talk {
 
     /** Pembuka sebelum bertanya "Open WhatsApp?" supaya tidak kaku. */
     fun askLead() = pick(
-        listOf("", "", "Alright. ", "Got it. ", "Sure thing. ", "Okay. ", "Hmm, okay. "),
-        listOf("", "", "Oke. ", "Siap. ", "Baik. ", "Oke deh. ", "Hmm, oke. ")
+        listOf("", "", "Alright. ", "Got it. ", "Sure thing. ", "Okay. ", "Hmm, okay. ", "Right. ", "Understood. ", "Noted. ", "All right. "),
+        listOf("", "", "Oke. ", "Siap. ", "Baik. ", "Oke deh. ", "Hmm, oke. ", "Sip. ")
     )
 
     fun ack() = pick(
-        listOf("", "Sure. ", "Okay. ", "Alright. ", "On it. ", "Right away. ", "Consider it done. "),
-        listOf("", "Siap. ", "Oke. ", "Baik. ", "Langsung. ", "Segera. ", "Beres. ")
+        listOf("", "Sure. ", "Okay. ", "Alright. ", "On it. ", "Right away. ", "Consider it done. ", "You got it. ", "No problem. ",
+            "Coming right up. ", "Done and done. ", "As you wish. ", "Absolutely. ", "Roger. ", "With pleasure. "),
+        listOf("", "Siap. ", "Oke. ", "Baik. ", "Langsung. ", "Segera. ", "Beres. ", "Gas. ")
     )
 
     fun cancelled() = pick(
-        listOf("Okay, cancelled.", "No problem, I won't.", "Alright, never mind.", "Got it, cancelled.", "Sure, forget it."),
+        listOf("Okay, cancelled.", "No problem, I won't.", "Alright, never mind.", "Got it, cancelled.", "Sure, forget it.",
+            "Cancelled, sir.", "Okay, scrapping that.", "Fine by me, cancelled.", "All right, I'll drop it.", "Consider it cancelled."),
         listOf("Oke, batal.", "Siap, gak jadi.", "Oke, gak usah.", "Baik, dibatalkan.", "Oke, lupakan saja.")
     )
 
     fun neverMind() = pick(
-        listOf("Okay, never mind.", "No worries, sir.", "Alright, let me know if you need anything."),
+        listOf("Okay, never mind.", "No worries, sir.", "Alright, let me know if you need anything.", "Sure thing. I'm here if you change your mind.",
+            "No problem, sir.", "All good, sir.", "Okay. Just say the word if you need me."),
         listOf("Oke, gak jadi.", "Santai, bos.", "Oke, bilang aja kalau butuh sesuatu.")
     )
 
     fun yesOrNo() = pick(
-        listOf("Sorry sir, yes or no?", "Should I go ahead, sir? Yes or no?", "I didn't catch that. Yes or no, sir?"),
+        listOf("Sorry sir, yes or no?", "Should I go ahead, sir? Yes or no?", "I didn't catch that. Yes or no, sir?",
+            "Is that a yes or a no, sir?", "Just to be sure, yes or no?", "Shall I do it, sir? Yes or no?", "Sorry, go ahead or not, sir?"),
         listOf("Maaf, ya atau tidak?", "Jadi lanjut gak? Ya atau tidak?", "Aku kurang dengar. Ya atau tidak?")
     )
 
     fun sayAgain() = pick(
-        listOf("Sorry sir, say that again?", "Pardon me, sir?", "Could you repeat that, sir?", "Sorry, I missed that. Once more?"),
+        listOf("Sorry sir, say that again?", "Pardon me, sir?", "Could you repeat that, sir?", "Sorry, I missed that. Once more?",
+            "Come again, sir?", "One more time, sir?", "I didn't quite get that. Again, please?", "Sorry, the mic missed that. Repeat, sir?",
+            "Hmm? Say that once more, sir.", "Excuse me, sir? I didn't catch it."),
         listOf("Maaf, bisa diulang?", "Hah, gimana tadi?", "Coba ulangi, bos?", "Maaf, aku kelewatan. Sekali lagi?")
     )
 
     fun thanks() = pick(
-        listOf("You're welcome, sir.", "Anytime, sir.", "My pleasure.", "Happy to help, sir.", "No problem at all."),
+        listOf("You're welcome, sir.", "Anytime, sir.", "My pleasure.", "Happy to help, sir.", "No problem at all.",
+            "Don't mention it, sir.", "Always a pleasure, sir.", "Glad I could help.", "That's what I'm here for, sir.",
+            "You got it, sir.", "Sure thing, sir.", "No worries."),
         listOf("Sama-sama, bos.", "Kapan aja.", "Dengan senang hati.", "Senang bisa bantu.", "Santai aja.")
     )
 
@@ -137,17 +151,19 @@ object Talk {
 
     /** Dipanggil lagi saat Firch masih mendengarkan. */
     fun stillHere() = pick(
-        listOf("Yes, sir?", "I'm listening.", "Yes?", "Right here, sir."),
+        listOf("Yes, sir?", "I'm listening.", "Yes?", "Right here, sir.", "Still here, sir.", "I'm with you, sir.", "Go on, sir.",
+            "Yep, I'm here.", "Listening, sir.", "Here, sir. What's up?", "Never left, sir."),
         listOf("Ya?", "Aku dengerin.", "Iya, bos?", "Di sini.")
     )
 
     fun isThatAll() = pick(
-        listOf("That's all, sir?", "Anything else, sir?", "Is that all, sir?"),
+        listOf("That's all, sir?", "Anything else, sir?", "Is that all, sir?", "Anything more, sir?", "Need anything else?",
+            "Will that be all, sir?", "Something else, sir?", "All set, sir?"),
         listOf("Udah itu aja?", "Ada lagi?", "Itu aja, bos?")
     )
 
     fun thinking() = pick(
-        listOf("Hmm, let me think.", "Let me think.", "One moment.", "Hmm."),
+        listOf("Hmm, let me think.", "Let me think.", "One moment.", "Hmm.", "Give me a second.", "Let me see.", "Thinking...", "Just a sec, sir."),
         listOf("Hmm, sebentar.", "Aku pikir dulu.", "Sebentar ya.", "Hmm.")
     )
 
@@ -156,7 +172,11 @@ object Talk {
             "Sorry sir, I don't know how to do that yet.",
             "Hmm, I'm not sure how to do that, sir.",
             "I didn't quite get that, sir. Could you say it differently?",
-            "That one's beyond me for now, sir."
+            "That one's beyond me for now, sir.",
+            "I'm not sure what you mean, sir. Try saying it another way?",
+            "Sorry, that's not something I can do yet.",
+            "Hmm, you lost me there, sir.",
+            "I haven't learned that one yet, sir. You can teach me in the app."
         ),
         listOf(
             "Maaf, aku belum bisa melakukan itu.",
@@ -171,16 +191,25 @@ object Talk {
         val kind = label.substringBefore(":")
         val what = label.substringAfter(":")
         return when (kind) {
-            "open" -> pick(listOf("Want me to open $what like usual, sir?", "Shall I open $what, like always?"),
+            "open" -> pick(listOf("Want me to open $what like usual, sir?", "Shall I open $what, like always?", "The usual $what, sir?", "$what time, sir? Shall I open it?"),
                 listOf("Mau buka $what seperti biasa?", "Buka $what kayak biasanya?"))
-            "music" -> pick(listOf("Some music on $what like usual, sir?", "Shall I put on some music, like always?"),
+            "music" -> pick(listOf("Some music on $what like usual, sir?", "Shall I put on some music, like always?", "Music time, sir? The usual on $what?"),
                 listOf("Mau putar musik di $what seperti biasa?", "Setel musik kayak biasanya?"))
-            else -> pick(listOf("Want to play $what like usual, sir?", "Shall I play $what again?"),
+            else -> pick(listOf("Want to play $what like usual, sir?", "Shall I play $what again?", "Your usual song, $what, sir?"),
                 listOf("Mau putar $what seperti biasa?", "Putar $what lagi kayak biasanya?"))
         }
     }
 
-    fun didntCatch() = t("Sorry sir, I didn't catch that.", "Maaf, aku gak dengar jelas.")
-    fun goodbye() = t("I'll be here if you need me, sir.", "Aku standby ya, panggil aja kalau perlu.")
-    fun wontDoIt() = t("Okay, I won't do it.", "Oke, gak jadi kulakukan.")
+    fun didntCatch() = pick(
+        listOf("Sorry sir, I didn't catch that.", "Sorry, I missed that, sir.", "I couldn't hear that clearly, sir.", "That didn't come through, sir."),
+        listOf("Maaf, aku gak dengar jelas.", "Maaf, kurang jelas.")
+    )
+    fun goodbye() = pick(
+        listOf("I'll be here if you need me, sir.", "Call me anytime, sir.", "I'll be around, sir.", "Just say Firch when you need me."),
+        listOf("Aku standby ya, panggil aja kalau perlu.", "Panggil aja kalau perlu.")
+    )
+    fun wontDoIt() = pick(
+        listOf("Okay, I won't do it.", "Alright, I'll leave it.", "Okay, not doing it.", "Fine, I'll hold off."),
+        listOf("Oke, gak jadi kulakukan.", "Oke, gak kulakukan.")
+    )
 }

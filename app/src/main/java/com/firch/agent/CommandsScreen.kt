@@ -10,7 +10,8 @@ internal val clickVerbs = setOf("klik", "click", "tekan", "pencet", "ketuk", "ta
 internal val typeVerbs = setOf("ketik", "ketikkan", "type", "input")
 internal val scrollWords = setOf("scroll", "gulir", "gulirkan", "swipe", "geser")
 internal val readScreenKeys = arrayOf(
-    "baca layar", "bacakan layar", "read the screen", "read screen", "read my screen", "isi layar", "bacain layar"
+    "baca layar", "bacakan layar", "read the screen", "read screen", "read my screen", "isi layar", "bacain layar",
+        "read this", "read it to me", "bacain ini", "bacakan ini", "what does it say", "tulisannya apa", "read this page", "baca ini"
 )
 
 /** "apa yang terjadi di layar?", "aku harus ngapain?", "what should I do?" */

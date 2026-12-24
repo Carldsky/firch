@@ -7,7 +7,8 @@ import com.firch.agent.Lang.t
 internal val inboxKeys = listOf(
     "ada pesan", "pesan baru", "pesan masuk", "any messages", "any new messages", "new messages", "new message",
     "read my messages", "read messages", "read my message", "bacakan pesan", "baca pesan", "pesan dari", "messages from",
-    "message from", "did she text", "did he text", "ada chat", "chat baru", "chat dari", "my messages"
+    "message from", "did she text", "did he text", "ada chat", "chat baru", "chat dari", "my messages",
+        "any texts", "any chats", "who texted me", "who messaged me", "siapa yang chat", "siapa yang wa", "ada wa", "wa masuk", "check my messages", "cek pesan", "cek wa", "check whatsapp", "ada chat masuk", "unread messages", "pesan belum dibaca"
 )
 internal val sendingVerbs = setOf("kirim", "kirimin", "kirimkan", "send", "text", "tulis", "write", "bilang", "tell")
 

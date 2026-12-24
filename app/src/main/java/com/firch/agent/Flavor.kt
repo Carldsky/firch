@@ -70,9 +70,12 @@ object Flavor {
     private fun rephrase(speech: String, indo: Boolean, again: Boolean, rnd: Random): String? {
         val open = Regex("^(?:Opening|Membuka) (.+?)\\.$").find(speech)?.groupValues?.get(1) ?: return null
         if (again) return if (indo) "Membuka $open lagi." else "Opening $open again."
-        val en = listOf("Opening $open.", "Here's $open.", "$open, coming up.", "Sure, opening $open.", "On it, opening $open.")
+        val en = listOf("Opening $open.", "Here's $open.", "$open, coming up.", "Sure, opening $open.", "On it, opening $open.",
+            "Launching $open.", "$open is on its way.", "Pulling up $open.", "Here you go, $open.", "Firing up $open.",
+            "$open, right away.", "Got it, $open.", "One $open, coming right up.", "Opening $open for you, sir.")
         val id = listOf("Membuka $open.", "Oke, $open dibuka.", "Siap, buka $open.", "Ini $open-nya.", "$open, meluncur.")
-        return (if (indo) id else en)[rnd.nextInt(en.size)]
+        val list = if (indo) id else en
+        return list[rnd.nextInt(list.size)]
     }
 
     private fun short(speech: String, indo: Boolean): String? {
@@ -92,18 +95,20 @@ object Flavor {
         val list = when {
             listOf("music", "musik", "spotify", "joox", "resso", "deezer", "soundcloud", "archive").any { app.contains(it) } ->
                 if (late) listOf(tr("Something calm for the night, maybe?", "Lagu santai buat malam, mungkin?"))
-                else listOf(tr("Enjoy the music, sir.", "Selamat menikmati lagunya."), tr("Good choice.", "Pilihan bagus."), tr("Turn it up!", "Gaskeun!"))
-            app.contains("youtube") -> listOf(tr("Enjoy the video.", "Selamat nonton."), tr("Popcorn ready, sir?", "Popcorn udah siap?"))
+                else listOf(tr("Enjoy the music, sir.", "Selamat menikmati lagunya."), tr("Good choice.", "Pilihan bagus."), tr("Turn it up!", "Gaskeun!"),
+                    tr("Great taste, sir.", "Selera bagus."), tr("Let's get this party started.", "Ayo goyang."), tr("This one's a banger.", "Ini enak nih."))
+            app.contains("youtube") -> listOf(tr("Enjoy the video.", "Selamat nonton."), tr("Popcorn ready, sir?", "Popcorn udah siap?"),
+                tr("Just one video, right sir?", "Satu video aja kan, bos?"))
             listOf("instagram", "tiktok", "facebook", "twitter", " x").any { app.contains(it) } ->
                 if (late) listOf(tr("Don't scroll too long, it's late.", "Jangan kelamaan scroll ya, udah malam."))
-                else listOf(tr("Happy scrolling.", "Selamat scroll."))
-            listOf("maps", "waze").any { app.contains(it) } -> listOf(tr("Drive safe, sir.", "Hati-hati di jalan."))
+                else listOf(tr("Happy scrolling.", "Selamat scroll."), tr("Don't get lost in there, sir.", "Jangan kelamaan ya."))
+            listOf("maps", "waze").any { app.contains(it) } -> listOf(tr("Drive safe, sir.", "Hati-hati di jalan."), tr("Where to, sir?", "Mau ke mana, bos?"))
             app.contains("camera") || app.contains("kamera") -> listOf(tr("Say cheese.", "Senyum dulu."))
             listOf("gojek", "grab", "shopee", "tokopedia", "lazada").any { app.contains(it) } ->
                 listOf(tr("Don't spend too much, sir.", "Jangan boros ya, bos."))
-            app.contains("whatsapp") -> listOf(tr("Say hi for me.", "Salam ya dari aku."))
+            app.contains("whatsapp") -> listOf(tr("Say hi for me.", "Salam ya dari aku."), tr("Someone waiting for your reply, sir?", "Ada yang nunggu balasan?"))
             listOf("game", "mobile legends", "pubg", "free fire", "genshin").any { app.contains(it) } ->
-                listOf(tr("Good luck, have fun.", "Semoga menang, bos."))
+                listOf(tr("Good luck, have fun.", "Semoga menang, bos."), tr("Go get that win, sir.", "Menang ya!"), tr("Don't rage quit, sir.", "Jangan emosi ya."))
             else -> return null
         }
         return list[rnd.nextInt(list.size)]

@@ -77,12 +77,14 @@ internal fun CommandHandler.clearReminders(): Reply {
 
 internal val quietOnKeys = arrayOf(
     "jangan ganggu", "jangan diganggu", "don t disturb", "dont disturb", "do not disturb", "mode senyap", "quiet mode",
-    "mode diam", "be quiet", "diam dulu"
+    "mode diam", "be quiet", "diam dulu",
+        "silent mode", "jangan berisik", "mute yourself", "keep quiet", "stay quiet", "no interruptions", "lagi rapat", "i m in a meeting", "lagi meeting", "jangan bacain pesan", "hold my messages"
 )
 internal val quietOffKeys = arrayOf(
     "boleh ganggu", "boleh diganggu", "quiet mode off", "turn off quiet", "matikan mode senyap", "matikan jangan ganggu",
     "matikan mode diam", "mode senyap mati", "you can disturb", "disturb me again", "nonaktifkan mode senyap",
-    "selesai mode senyap", "end quiet", "stop quiet", "stop do not disturb"
+    "selesai mode senyap", "end quiet", "stop quiet", "stop do not disturb",
+        "you can talk again", "speak again", "boleh ngomong lagi", "meeting selesai", "rapat selesai", "unmute yourself", "i m out of the meeting", "udah gak rapat"
 )
 
 internal fun CommandHandler.quietOn(text: String): Reply {

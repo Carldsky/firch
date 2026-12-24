@@ -30,15 +30,18 @@ internal fun CommandHandler.wiki(topic: String): Reply {
 internal val repeatCommandPhrases = setOf(
     "ulangi", "ulang", "ulangi lagi", "sekali lagi", "lagi", "lagi dong", "lagi lagi", "again", "do it again",
     "one more time", "once more", "repeat that", "repeat", "ulangi perintahnya", "ulangi yang tadi", "kayak tadi",
-    "seperti tadi", "same again", "the same"
+    "seperti tadi", "same again", "the same",
+        "again please", "do that again", "same thing", "the same thing", "repeat it", "once again", "sekali lagi dong", "ulang lagi", "kaya tadi", "kayak yang tadi", "itu lagi", "lakukan lagi", "one more", "encore"
 )
 internal val repeatSpeechPhrases = setOf(
     "apa tadi", "kamu bilang apa", "tadi bilang apa", "what did you say", "say that again", "come again", "pardon",
-    "hah", "ha", "apa katamu", "ulangi kata katamu", "ulangi omonganmu", "what was that"
+    "hah", "ha", "apa katamu", "ulangi kata katamu", "ulangi omonganmu", "what was that",
+        "what", "sorry", "sorry what", "huh", "eh", "can you repeat", "repeat what you said", "i didn t hear you", "i didn t catch that", "didn t catch that", "gak denger", "ga denger", "nggak kedengeran", "gak kedengeran", "apa", "apaan", "hah apa", "ngomong apa tadi", "say again", "come again sir", "what did you just say", "you said what"
 )
 internal val reopenPhrases = setOf(
     "buka lagi", "buka yang tadi", "buka aplikasi tadi", "buka aplikasi yang tadi", "open it again", "open that again",
-    "open the last app", "aplikasi tadi", "yang tadi"
+    "open the last app", "aplikasi tadi", "yang tadi",
+        "open it back", "reopen", "reopen it", "bring it back", "balikin aplikasinya", "buka balik", "open that app again", "back to that app"
 )
 
 internal fun CommandHandler.repeatLast(): Reply {

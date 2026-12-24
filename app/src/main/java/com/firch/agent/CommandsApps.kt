@@ -96,7 +96,8 @@ internal val closeVerbs = setOf("tutup", "close", "exit", "quit", "keluar", "kel
 private val thisApp = setOf(
     "", "ini", "itu", "this", "it", "that", "aplikasi ini", "app ini", "yang ini", "sekarang", "dari sini", "lagi", "aja",
     "saja", "aplikasinya", "apknya", "apk nya", "appnya", "nya", "yang tadi", "tadi", "it now", "it down", "that app",
-    "the app", "this app", "it please", "itu lagi", "aja deh"
+    "the app", "this app", "it please", "itu lagi", "aja deh",
+        "shut", "kill", "tutupin", "keluarin", "minimize", "close up"
 )
 
 /**

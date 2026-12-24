@@ -28,7 +28,7 @@ object Standby {
         "systems off", "all systems off", "shut down system", "shutdown system", "shut down the system",
         "shut yourself down", "shut down firch", "firch shut down", "power down", "power off firch", "go offline",
         "offline mode", "standby", "stand by", "standby mode", "go standby", "go into standby", "sleep mode on",
-        "enter sleep mode", "sleep mode", "hibernate", "deactivate", "silent mode on",
+        "enter sleep mode", "sleep mode", "hibernate", "deactivate",
         "matikan sistem", "sistem mati", "tidur dulu", "kamu boleh tidur", "boleh tidur", "istirahat dulu",
         "istirahat", "bobo dulu", "bobo sana", "tidur sana", "rehat dulu", "off dulu", "mode tidur firch"
     )

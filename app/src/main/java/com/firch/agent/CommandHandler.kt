@@ -275,7 +275,8 @@ class CommandHandler(internal val context: Context) {
     /** Membatalkan pertanyaan balik (seluruh jawaban harus persis ini, supaya pesan "gak papa" tidak dianggap batal). */
     internal val cancelPhrases = setOf(
         "cancel", "batal", "batalkan", "never mind", "nevermind", "gak jadi", "ga jadi", "nggak jadi", "enggak jadi",
-        "tidak jadi", "jangan", "forget it", "lupakan"
+        "tidak jadi", "jangan", "forget it", "lupakan",
+        "skip", "lupain", "gak usah", "nggak usah", "ga usah", "gausah", "batalin", "stop it", "forget that", "scratch that", "never mind that", "abort", "ignore that", "abaikan", "no forget it", "udah gak usah", "gak jadi deh"
     )
 
     /** Firch bertanya balik dan menunggu jawabanmu. */
@@ -401,13 +402,17 @@ class CommandHandler(internal val context: Context) {
             words.first() in messageStarts && (activeChat() != null || words.getOrNull(1) !in setOf("me", "aku", "saya", "gue", "gw")) ->
                 sendMessage(words)
             // Kontrol musik yang sedang diputar.
-            has("pause", "jeda", "stop music", "stop musik", "hentikan musik", "hentikan lagu", "matikan musik", "matikan lagu") ->
+            has("pause", "jeda", "stop music", "stop musik", "hentikan musik", "hentikan lagu", "matikan musik", "matikan lagu",
+                "stop the music", "stop the song", "hold the music", "pause it", "pause dulu", "berhentiin lagu", "stopin lagu",
+                "stop lagunya", "matiin lagu", "matiin musik", "diemin lagu", "hold on the music", "kill the music", "cut the music") ->
                 mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE, t("Paused.", "Dijeda."))
-            has("next", "skip", "selanjutnya", "berikutnya", "ganti lagu") ->
+            has("next", "skip", "selanjutnya", "berikutnya", "ganti lagu", "lagu lain", "skip this", "next track", "next song",
+                "another song", "different song", "change the song", "change song", "lagu selanjutnya", "lewatin", "lewati", "ganti dong") ->
                 mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT, t("Next song.", "Lagu berikutnya."))
-            has("previous", "sebelumnya", "lagu tadi") ->
+            has("previous", "sebelumnya", "lagu tadi", "previous track", "go back a song", "last song", "the song before",
+                "balik lagu", "lagu yang tadi", "mundur lagu", "back one song") ->
                 mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, t("Previous song.", "Lagu sebelumnya."))
-            has("resume", "lanjutkan musik", "lanjutkan lagu") ->
+            has("resume", "lanjutkan musik", "lanjutkan lagu", "unpause", "keep playing", "continue the music", "continue playing", "lanjutin lagunya", "terusin lagunya") ->
                 mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
             // "tutup youtube", "close whatsapp", "keluar dari instagram", "tutup aplikasi ini"
             words.first() in closeVerbs -> closeApp(words.drop(1))
@@ -471,7 +476,8 @@ class CommandHandler(internal val context: Context) {
     /** Kata pengisi yang bukan bagian dari nama aplikasi. */
     internal val fillers = setOf(
         "my", "the", "a", "app", "application", "please", "yo", "bro", "sir", "firch", "for", "me", "up",
-        "aplikasi", "apk", "dong", "tolong", "coba", "ya", "deh", "sih", "kan", "saya", "aku", "gue", "gw", "bang", "kak"
+        "aplikasi", "apk", "dong", "tolong", "coba", "ya", "deh", "sih", "kan", "saya", "aku", "gue", "gw", "bang", "kak",
+        "bukak", "akses", "luncurkan", "bukaain"
     )
 
     /** Singkatan yang umum diucapkan → kemungkinan nama aplikasinya. */
