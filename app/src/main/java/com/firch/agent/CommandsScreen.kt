@@ -78,10 +78,13 @@ internal fun CommandHandler.searchInApp(query: String, appName: String): Reply =
     }
 
 /** Diucapkan Firch nanti (setelah langkah yang berjalan di latar selesai). */
-internal fun CommandHandler.sayLater(text: String) {
+internal fun CommandHandler.sayLater(text: String, indo: Boolean = Lang.indo) {
     if (text.isBlank() || !FirchService.running) return
     runCatching {
-        context.startService(Intent(context, FirchService::class.java).setAction(FirchService.ACTION_SAY).putExtra(FirchService.EXTRA_TEXT, text))
+        context.startService(
+            Intent(context, FirchService::class.java).setAction(FirchService.ACTION_SAY)
+                .putExtra(FirchService.EXTRA_TEXT, text).putExtra(FirchService.EXTRA_INDO, indo)
+        )
     }
 }
 

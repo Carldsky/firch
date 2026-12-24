@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private lateinit var updateRow: Ui.Row
     private lateinit var offlineRow: Ui.Row
     private lateinit var learnedRow: Ui.Row
+    private lateinit var missesRow: Ui.Row
     private var offlineProgress: String? = null
     private var pulse: ValueAnimator? = null
     private var chatExpanded = false
@@ -288,6 +289,8 @@ class MainActivity : Activity() {
         }.view)
         learnedRow = row("🧠", "Yang dipelajari Firch", "") { showLearned() }
         addView(learnedRow.view)
+        missesRow = row("❓", "Kalimat yang belum dipahami", "") { showMisses() }
+        addView(missesRow.view)
         announceRow = row("🔔", "Pesan WA yang dibacakan", "", trailing = "Ganti") { chooseAnnounceMode() }
         addView(announceRow.view)
         quietRow = row("🌙", "Jangan ganggu", "", trailing = "") {
@@ -326,6 +329,11 @@ class MainActivity : Activity() {
             "Kunci HP / screenshot",
             "Ada pesan dari sayang?",
             "Alarm jam 6 pagi",
+            "Berapa 25 persen dari 80 ribu?",
+            "Berapa hari lagi tanggal 17 Agustus?",
+            "Siapa itu BJ Habibie? (Wikipedia)",
+            "Terlalu terang / lebih keras lagi",
+            "Ulangi / sekali lagi",
             "Remind me to call mom in 10 minutes",
             "What time is it?"
         )
@@ -423,6 +431,11 @@ class MainActivity : Activity() {
         learnedRow.subtitle.text = if (learned == 0) "Belum ada. Firch belajar sendiri saat kamu memperbaiki perintah"
         else "$learned kata/kalimat · ketuk untuk melihat atau menghapus"
         learnedRow.subtitle.visibility = View.VISIBLE
+
+        val missed = Misses.all(this).size
+        missesRow.subtitle.text = if (missed == 0) "Belum ada. Yang gagal dipahami Firch muncul di sini"
+        else "$missed kalimat · ketuk untuk mengajari artinya"
+        missesRow.subtitle.visibility = View.VISIBLE
 
         val offOn = OfflineWake.enabled(this)
         offlineRow.subtitle.text = offlineProgress ?: when {
@@ -621,6 +634,65 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    // ---- Kalimat yang belum dipahami ----
+
+    private fun showMisses() {
+        val items = Misses.all(this)
+        if (items.isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Kalimat yang belum dipahami")
+                .setMessage("Belum ada. Kalimat yang tidak dipahami Firch dicatat di sini, lalu kamu bisa mengajari artinya.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Ketuk untuk mengajari Firch")
+            .setItems(items.map { "\"$it\"" }.toTypedArray()) { _, which -> teach(items[which]) }
+            .setPositiveButton("Bagikan") { _, _ ->
+                val text = "Kalimat yang belum dipahami Firch:\n" + items.joinToString("\n") { "- $it" }
+                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Bagikan"))
+            }
+            .setNeutralButton("Hapus semua") { _, _ ->
+                Misses.clear(this)
+                render()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    /** "matiin lampu hp" artinya "matikan senter": langsung diingat sebagai yakin. */
+    private fun teach(sentence: String) {
+        val input = android.widget.EditText(this).apply {
+            hint = "mis. buka whatsapp / telpon sayang"
+            setSingleLine()
+        }
+        val box = android.widget.FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("\"$sentence\" artinya…")
+            .setMessage("Tulis perintah yang dimengerti Firch.")
+            .setView(box)
+            .setPositiveButton("Ajari") { _, _ ->
+                val meaning = Phrases.simplify(WakeWord.normalize(input.text.toString()))
+                if (meaning.isBlank()) return@setPositiveButton
+                Learned.learn(this, sentence, meaning)
+                Learned.confirm(this, listOf(true to sentence))
+                Misses.remove(this, sentence)
+                toast("Firch ingat: \"$sentence\" → \"$meaning\"")
+                render()
+            }
+            .setNeutralButton("Hapus") { _, _ ->
+                Misses.remove(this, sentence)
+                render()
+            }
+            .setNegativeButton("Batal", null)
             .show()
     }
 

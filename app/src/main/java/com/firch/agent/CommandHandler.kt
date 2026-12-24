@@ -68,8 +68,19 @@ class CommandHandler(internal val context: Context) {
     internal var activeAt = 0L
     internal var whatsappOpenedAt = 0L
 
+    /** Perintah terakhir yang berhasil ("ulangi" / "sekali lagi"). */
+    internal var lastCommand: String? = null
+    /** Kalimat terakhir yang diucapkan Firch ("apa tadi?"). */
+    var lastSpoken = ""
+
+    /** Bahasa gaul & angka dalam kata dirapikan, kecuali isi pesan (supaya pesanmu terkirim apa adanya). */
+    private fun tidy(text: String): String {
+        val first = Phrases.simplify(text).split(" ").firstOrNull()
+        return if (first in messageStarts) text else Slang.apply(text)
+    }
+
     fun execute(alternatives: List<String>): Reply {
-        val texts = alternatives.map { WakeWord.normalize(it) }.filter { it.isNotBlank() }
+        val texts = alternatives.map { tidy(WakeWord.normalize(it)) }.filter { it.isNotBlank() }.distinct()
         if (texts.isEmpty()) return Reply(Talk.didntCatch())
         // Jawab dalam bahasa yang kamu pakai.
         Lang.follow(texts.first())
@@ -113,6 +124,7 @@ class CommandHandler(internal val context: Context) {
             fn(guess)?.let { return noteResult(guess, finish(it)) }
         }
         lastMiss = Miss(Phrases.simplify(texts.first()), null, System.currentTimeMillis(), rejected = false)
+        Misses.add(context, Phrases.simplify(texts.first()))
         return Reply(Talk.dontKnow(), understood = false)
     }
 
@@ -158,6 +170,7 @@ class CommandHandler(internal val context: Context) {
             return reply
         }
         if (!reply.understood) return reply
+        if (said !in repeatCommandPhrases && said !in repeatSpeechPhrases && reply.followUp == null) lastCommand = said
         if (reply.pending != null) {
             lastAskText = said
             lastAskAt = now
@@ -242,6 +255,7 @@ class CommandHandler(internal val context: Context) {
     fun answer(next: (String) -> Reply?, alternatives: List<String>): Reply {
         val texts = alternatives.map { Phrases.simplify(WakeWord.normalize(it)) }.filter { it.isNotBlank() }
         if (texts.isEmpty()) return Reply(Talk.didntCatch(), understood = false)
+        if (texts.first() in repeatSpeechPhrases) return Reply(lastSpoken, followUp = next)
         Lang.follow(texts.first())
         if (texts.any { it in cancelPhrases }) {
             return Reply(Talk.neverMind())
@@ -295,7 +309,15 @@ class CommandHandler(internal val context: Context) {
         val routine = Routines.match(context, text)
         val system = systemCommand(text)
         val steps = splitSteps(text)
+        val bright = brightnessAction(text)
+        val louder = relativeVolume(text)
+        val dateAnswer = DateMath.parse(text, Calendar.getInstance())
+        val sum = Calc.evaluate(text)
         return when {
+            // "ulangi", "sekali lagi": perintah terakhir; "apa tadi?": kalimat terakhir Firch.
+            text in repeatCommandPhrases -> repeatLast()
+            text in repeatSpeechPhrases -> repeatSpeech()
+            text in reopenPhrases && lastAppPkg != null -> reopen()
             // "buka youtube lalu cari kucing": beberapa perintah sekaligus.
             steps.size > 1 -> sequence(steps)
             // Rutinitas buatanmu ("mode tidur") didahulukan, supaya namanya bebas dipilih.
@@ -310,6 +332,8 @@ class CommandHandler(internal val context: Context) {
             has(*readScreenKeys) -> screenRead()
             words.any { it in scrollWords } && scrollDirection(words) != null -> screenScroll(words)!!
             // "ingatkan aku minum obat jam 8", "remind me to call mom in 10 minutes", "pengingat apa saja?"
+            // "berapa 5 kali 7", "25 persen dari 80 ribu"
+            sum != null && words.first() !in remindWords -> calculate(sum)
             words.any { it in remindWords } -> reminder(text)
             // "jangan ganggu sejam", "don't disturb me until 5", "boleh ganggu lagi"
             has(*quietOffKeys) -> quietOff()
@@ -323,6 +347,10 @@ class CommandHandler(internal val context: Context) {
             chat != null -> Reply(chat)
             // Perintah ringan yang mudah dibatalkan langsung dikerjakan tanpa "ya/tidak".
             has("senter", "flashlight", "flash", "torch") -> torch(words)
+            bright != null -> brightness(bright)
+            louder != 0 && words.first() !in messageStarts -> relativeVolumeReply(louder)
+            // "berapa hari lagi tanggal 17 agustus", "hari apa natal", "tanggal berapa 30 hari lagi"
+            dateAnswer != null -> dateMath(dateAnswer)
             has("alarm") -> alarm(text)
             has("jam berapa", "pukul berapa", "what time") -> time()
             has("tanggal", "hari apa", "what day", "date") -> date()
@@ -353,6 +381,8 @@ class CommandHandler(internal val context: Context) {
             words.first() in setOf("cari", "search", "google", "carikan") -> webSearch(words.drop(1).joinToString(" "))
             // Kata "buka" kadang tidak tertangkap ("my whatsapp"): buka jika namanya jelas cocok.
             else -> findApp(text, strict = true)?.let { app -> ask(t("Open ${app.first}?", "Buka ${app.first}?")) { launch(app) } }
+                // "siapa itu bj habibie", "what is photosynthesis": dicari di Wikipedia.
+                ?: Wiki.topic(text)?.let { wiki(it) }
         }
     }
 

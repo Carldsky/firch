@@ -66,6 +66,35 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var mode = Mode.IDLE
     private var useDeviceLanguage = false
+    /** Mengenali campuran Indonesia–Inggris dalam satu kalimat (Android 14+, jika didukung). */
+    private var languageSwitch = true
+
+    /** Nama yang sering kamu ucapkan (panggilan, kontak, aplikasi): pengenal suara lebih mudah menangkapnya. */
+    @Volatile private var biasing: ArrayList<String> = arrayListOf("Firch", "WhatsApp", "YouTube")
+    private var biasingAt = 0L
+
+    private fun refreshBiasing() {
+        val now = SystemClock.elapsedRealtime()
+        if (biasingAt != 0L && now - biasingAt < 10 * 60_000L) return
+        biasingAt = now
+        Thread {
+            val out = LinkedHashSet<String>()
+            out += listOf("Firch", "Hello Firch", "WhatsApp", "YouTube", "Spotify", "Instagram")
+            runCatching { commands.contacts.nicknameEntries().forEach { out += it.nickname } }
+            runCatching { Routines.all(this).forEach { out += it.name } }
+            runCatching {
+                val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                packageManager.queryIntentActivities(launcher, 0).take(150)
+                    .forEach { out += it.loadLabel(packageManager).toString() }
+            }
+            runCatching {
+                commands.contacts.all().take(150).forEach { c ->
+                    Contacts.normalize(c.name).takeIf { it.isNotBlank() }?.let { out += it }
+                }
+            }
+            biasing = ArrayList(out.filter { it.length in 2..40 }.take(300))
+        }.start()
+    }
     private var commandRetries = 0
 
     /** Aksi yang menunggu jawaban "ya"/"tidak". */
@@ -276,6 +305,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         unmuteBeep()
         FirchBus.setStatus("Berbicara")
         FirchBus.log("Firch: $text")
+        if (::commands.isInitialized && text.isNotBlank()) commands.lastSpoken = text
         if (!ttsReady) {
             then()
             return
@@ -492,7 +522,14 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, newMode == Mode.WAKE)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            if (Build.VERSION.SDK_INT >= 33) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, biasing)
+            if (Build.VERSION.SDK_INT >= 34 && languageSwitch && newMode != Mode.WAKE && !useDeviceLanguage) {
+                val langs = arrayListOf(LANGUAGE, "en-US")
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+                putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, langs)
+            }
         }
+        refreshBiasing()
         try {
             r.startListening(intent)
         } catch (e: Exception) {
@@ -550,6 +587,12 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                     stopSelf()
                 }
                 SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
+                    // Coba dulu tanpa pindah bahasa otomatis; baru setelah itu pakai bahasa HP.
+                    if (languageSwitch) {
+                        languageSwitch = false
+                        relisten(300)
+                        return
+                    }
                     if (!useDeviceLanguage) FirchBus.log("Bahasa Indonesia tidak tersedia, memakai bahasa HP")
                     useDeviceLanguage = true
                     relisten(300)
