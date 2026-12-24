@@ -27,7 +27,7 @@ object OfflineWake {
     private val grammar = JSONArray(
         listOf(
             "hello", "hey", "hi", "okay", "firch", "first", "fierce", "birch", "perch", "fish", "fresh", "church",
-            "porch", "fitch", "fir", "fist", "[unk]"
+            "porch", "fitch", "fir", "fist", "wake", "up", "[unk]"
         )
     ).toString()
 
@@ -167,7 +167,7 @@ object OfflineWake {
         private fun handle(json: String?) {
             val text = runCatching { JSONObject(json ?: "").optString("text") }.getOrDefault("").replace("[unk]", "").trim()
             // "Firch" saja sudah cukup (atau "Hello Firch").
-            if (text.isNotEmpty() && (WakeWord.detect(text, final = false) != null || WakeWord.isNameOnly(text))) onHeard(text)
+            if (text.isNotEmpty() && (WakeWord.detect(text, final = false) != null || WakeWord.isNameOnly(text) || WakeWord.isWakeUp(text))) onHeard(text)
         }
     }
 }

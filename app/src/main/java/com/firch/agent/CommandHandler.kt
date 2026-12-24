@@ -320,6 +320,11 @@ class CommandHandler(internal val context: Context) {
         val dateAnswer = DateMath.parse(text, Calendar.getInstance())
         val sum = Calc.evaluate(text)
         return when {
+            // "you can sleep Firch", "turn off system": standby, hanya bangun dengan "wake up Firch".
+            Standby.isCommand(text) || Standby.isCommand(raw) -> {
+                Standby.set(context, true)
+                Reply(Talk.standby(), endConversation = true)
+            }
             // "oke all done", "that's all sir", "udah itu aja": selesai, kembali menunggu dipanggil.
             ending && words.size > 1 -> Reply(Talk.allDone(), endConversation = true)
             // "ulangi", "sekali lagi": perintah terakhir; "apa tadi?": kalimat terakhir Firch.

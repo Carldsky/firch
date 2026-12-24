@@ -36,6 +36,16 @@ object WakeWord {
         "hello hello", "hey hey", "yo yo", "p", "pe", "woi firch", "oke", "ok", "okay"
     )
 
+    private val wakeUps = listOf("wake up", "wakeup", "wake", "bangun", "bangunlah", "woke up", "awake")
+
+    /** "wake up Firch", "Firch wake up", "bangun Firch": satu-satunya panggilan saat standby. */
+    fun isWakeUp(text: String): Boolean {
+        val t = normalize(text)
+        val words = t.split(" ").filter { it.isNotEmpty() }
+        val hasWake = wakeUps.any { w -> if (w.contains(" ")) t.contains(w) else w in words }
+        return hasWake && words.any { it in strongNames || it in weakNames }
+    }
+
     fun isCallout(text: String): Boolean = normalize(text).removeSuffix(" sir").trim() in callouts
 
     fun normalize(text: String): String =

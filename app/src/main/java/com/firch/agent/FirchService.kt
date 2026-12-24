@@ -571,7 +571,7 @@ runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
         mode = newMode
         FirchBus.setStatus(
             when (newMode) {
-                Mode.WAKE -> "Menunggu \"Firch\""
+                Mode.WAKE -> if (Standby.active(this)) "Standby · bilang \"Wake up Firch\"" else "Menunggu \"Firch\""
                 Mode.CONFIRM -> "Menunggu jawaban ya / tidak"
                 else -> if (continuing) {
                     val left = ((windowUntil - SystemClock.elapsedRealtime()) / 1000).coerceAtLeast(0)
@@ -584,7 +584,7 @@ runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
         if (newMode == Mode.WAKE && off != null && off.ready) {
             unmuteBeep()
             if (off.start()) {
-                FirchBus.setStatus("Menunggu \"Firch\" (offline)")
+                FirchBus.setStatus(if (Standby.active(this)) "Standby · bilang \"Wake up Firch\" (offline)" else "Menunggu \"Firch\" (offline)")
                 return
             }
         }
@@ -651,6 +651,8 @@ runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
             }
             // Bereaksi cepat begitu "Hello Firch" terdengar, tanpa menunggu kalimat selesai.
             if (mode != Mode.WAKE) return
+            // Standby: tunggu kalimatnya selesai ("Firch wake up"), jangan bereaksi pada "Firch" saja.
+            if (Standby.active(this@FirchService)) return
             if (texts.any { WakeWord.detect(it, final = false) == "" }) {
                 recognizer?.cancel()
                 onWake(texts.first(), "")
@@ -661,7 +663,9 @@ runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
             val texts = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
             when (mode) {
                 Mode.WAKE -> {
-                    val hit = texts.firstNotNullOfOrNull { t -> WakeWord.detect(t)?.let { t to it } }
+                    val hit = if (Standby.active(this@FirchService))
+                        texts.firstOrNull { WakeWord.isWakeUp(it) }?.let { it to "" }
+                    else texts.firstNotNullOfOrNull { t -> WakeWord.detect(t)?.let { t to it } }
                     if (hit != null) onWake(hit.first, hit.second) else {
                         // Tampilkan yang terdengar: kalau "Firch" sering ditulis lain, kelihatan di aplikasi.
                         texts.firstOrNull()?.takeIf { it.isNotBlank() }?.let {
@@ -726,6 +730,21 @@ runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
     // ---- Alur percakapan ----
 
     private fun onWake(heard: String, rest: String) {
+        if (Standby.active(this)) {
+            // Standby: hanya "wake up Firch" yang dijawab.
+            if (!WakeWord.isWakeUp(heard)) {
+                FirchBus.log("Standby, diabaikan: $heard")
+                listen(Mode.WAKE)
+                return
+            }
+            Standby.set(this, false)
+            FirchBus.log("Terdengar: $heard")
+            commandRetries = 0
+            askedDone = false
+            windowUntil = SystemClock.elapsedRealtime() + windowMs
+            say(Talk.wokeUp()) { listen(Mode.COMMAND) }
+            return
+        }
         FirchBus.log("Terdengar: $heard")
         commandRetries = 0
         askedDone = false

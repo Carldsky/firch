@@ -14,6 +14,7 @@ object Report {
         appendLine("HP: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("Mode berkendara: ${if (Driving.active) "aktif" else "mati"} (otomatis ${onOff(Driving.auto(context))}) · kebiasaan ${Habits.count(context)} (${onOff(Habits.enabled(context))})")
         appendLine("Jam tidur: ${if (SleepHours.enabled(context)) SleepHours.clock(SleepHours.from(context)) + "–" + SleepHours.clock(SleepHours.to(context)) else "mati"}")
+        appendLine("Standby: ${if (Standby.active(context)) "ya (bangun dengan \"Wake up Firch\")" else "tidak"}")
         appendLine("Status: ${FirchBus.status} · service ${if (FirchService.running) "jalan" else "mati"}")
         appendLine(
             "Izin: aksesibilitas ${onOff(ScreenControl.available)} · notifikasi ${onOff(WhatsappListener.isEnabled(context))} · " +

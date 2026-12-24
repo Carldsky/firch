@@ -72,7 +72,7 @@ object Prefs {
     fun isQuiet(context: Context) = System.currentTimeMillis() < quietUntil(context)
 
     /** Firch tidak boleh bicara sendiri: mode jangan ganggu atau jam tidur. */
-    fun silent(context: Context) = isQuiet(context) || SleepHours.active(context)
+    fun silent(context: Context) = isQuiet(context) || SleepHours.active(context) || Standby.active(context)
 
     /** Firch menyala saat HP mati/restart → setelah menyala lagi, tawarkan menyalakan Firch. */
     fun wasRunning(context: Context) = prefs(context).getBoolean("was_running", false)

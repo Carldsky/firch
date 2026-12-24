@@ -107,6 +107,19 @@ object Talk {
         listOf("Oke, panggil aja kalau perlu.", "Siap, aku standby.", "Oke, panggil Firch kalau butuh.")
     )
 
+    /** Masuk standby. */
+    fun standby() = pick(
+        listOf("Going to standby, sir. Say wake up Firch when you need me.", "Systems off, sir. Just say wake up Firch.",
+            "Alright, sleeping now. Wake me up when you need me, sir."),
+        listOf("Oke, aku standby. Bilang wake up Firch kalau perlu.", "Sistem mati. Bilang wake up Firch ya.")
+    )
+
+    /** Bangun dari standby. */
+    fun wokeUp() = pick(
+        listOf("Systems online, sir. What can I do for you?", "I'm up, sir. All systems running.", "Good to be back, sir. What do you need?"),
+        listOf("Sistem nyala lagi. Mau apa, bos?", "Aku bangun. Semua sistem jalan.")
+    )
+
     /** Dipanggil lagi saat Firch masih mendengarkan. */
     fun stillHere() = pick(
         listOf("Yes, sir?", "I'm listening.", "Yes?", "Right here, sir."),
