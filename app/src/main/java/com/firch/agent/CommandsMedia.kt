@@ -198,3 +198,43 @@ internal fun CommandHandler.ensurePlaying(query: String?, force: Boolean = false
         }, if (tapped) 2500L else 0L)
     }, if (force) 3000L else 4000L)
 }
+
+// ---- "Lagu apa ini?" ----
+
+internal val nowPlayingKeys = arrayOf(
+    "lagu apa ini", "ini lagu apa", "lagu apa yang diputar", "lagu apa yang lagi diputar", "judul lagu", "judul lagunya",
+    "lagunya apa", "lagu siapa ini", "ini lagu siapa", "siapa penyanyinya", "siapa yang nyanyi", "penyanyinya siapa",
+    "what song is this", "what s this song", "what is this song", "what s playing", "what is playing", "who sings this",
+    "who is singing", "name of this song", "song name", "lagu apa sekarang", "sekarang lagu apa"
+)
+
+/** Judul dan penyanyi dari pemutar musik yang aktif (butuh akses notifikasi Firch). */
+internal fun CommandHandler.nowPlaying(): Reply {
+    if (!WhatsappListener.isEnabled(context)) return Reply(
+        t(
+            "I need notification access to see what's playing. Turn it on from WhatsApp messages in the Firch app, sir.",
+            "Aku butuh akses notifikasi untuk tahu lagunya. Aktifkan lewat menu Pesan WA di aplikasi Firch."
+        )
+    )
+    val msm = context.getSystemService(android.media.session.MediaSessionManager::class.java)
+    val sessions = runCatching {
+        msm.getActiveSessions(android.content.ComponentName(context, WhatsappListener::class.java))
+    }.getOrNull().orEmpty()
+    val session = sessions.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING }
+        ?: sessions.firstOrNull()
+        ?: return Reply(t("Nothing is playing right now, sir.", "Lagi gak ada lagu yang diputar."))
+    val meta = session.metadata
+    val title = meta?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE)?.trim().orEmpty()
+    val artist = (meta?.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+        ?: meta?.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST))?.trim().orEmpty()
+    if (title.isEmpty()) return Reply(t("I can't see the song title, sir.", "Judul lagunya gak kelihatan."))
+    val playing = session.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+    FirchBus.log("Lagu: $title — $artist (${session.packageName})")
+    return Reply(
+        when {
+            artist.isEmpty() -> t("This is $title.", "Ini lagu $title.")
+            playing -> t("This is $title by $artist.", "Ini $title, dari $artist.")
+            else -> t("The last song was $title by $artist. It's paused.", "Lagu terakhir $title, dari $artist. Lagi dijeda.")
+        }
+    )
+}

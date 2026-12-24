@@ -27,7 +27,7 @@ object FirchBus {
     fun log(text: String) {
         synchronized(logLines) {
             logLines.addFirst("${timeFmt.format(Date())}  $text")
-            while (logLines.size > 60) logLines.removeLast()
+            while (logLines.size > 200) logLines.removeLast()
         }
         notifyListener()
     }

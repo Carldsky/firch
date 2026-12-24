@@ -197,3 +197,57 @@ private fun CommandHandler.resumeSteps(steps: List<String>, from: Int, title: St
     }
     if (spoken.isNotEmpty()) sayLater(spoken.joinToString(". ") + ".")
 }
+
+// ---- "tekan yang kedua", "turun", "ke paling atas" ----
+
+private val ordinals = mapOf(
+    "pertama" to 1, "kesatu" to 1, "first" to 1, "satu" to 1, "1" to 1,
+    "kedua" to 2, "second" to 2, "dua" to 2, "2" to 2,
+    "ketiga" to 3, "third" to 3, "tiga" to 3, "3" to 3,
+    "keempat" to 4, "fourth" to 4, "empat" to 4, "4" to 4,
+    "kelima" to 5, "fifth" to 5, "lima" to 5, "5" to 5,
+    "keenam" to 6, "sixth" to 6, "enam" to 6, "6" to 6,
+    "ketujuh" to 7, "seventh" to 7, "tujuh" to 7, "7" to 7,
+    "kedelapan" to 8, "eighth" to 8, "delapan" to 8, "8" to 8
+)
+private val cardinalWords = setOf("satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan")
+private val ordinalMarkers = setOf("yang", "nomor", "number", "the", "item", "no")
+private val ordinalVerbs = clickVerbs + setOf("buka", "open", "putar", "play", "putarkan", "setel")
+
+/** "klik yang kedua", "buka nomor 3", "play the first one", "yang pertama" → 2 / 3 / 1; null jika bukan. */
+internal fun ordinalTap(words: List<String>): Int? {
+    if (words.size > 5) return null
+    val rest = if (words.first() in ordinalVerbs) words.drop(1) else words
+    if (rest.isEmpty() || rest.first() !in ordinalMarkers) return null
+    val n = rest.drop(1).firstNotNullOfOrNull { ordinals[it] } ?: return null
+    // "satu/dua/tiga" (bukan "kedua") hanya sah setelah "nomor": "yang dua" bisa berarti hal lain.
+    val word = rest.drop(1).first { ordinals[it] != null }
+    if (word in cardinalWords && rest.first() !in setOf("nomor", "number", "no")) return null
+    val leftover = rest.drop(1).filter { ordinals[it] == null && it !in setOf("one", "aja", "saja", "dong", "ya", "itu", "lagu", "video", "chat", "hasil") }
+    return n.takeIf { leftover.isEmpty() }
+}
+
+internal fun CommandHandler.tapNth(n: Int): Reply {
+    if (!ScreenControl.available) return needAccessibility()
+    remember { s -> ordinalTap(("klik yang $s").split(" "))?.let { tapNth(it) } }
+    val name = ScreenControl.clickNth(n) ?: return Reply(t("I can't find item number $n on the screen, sir.", "Item nomor $n gak ada di layar."))
+    return Reply(t("Tapped number $n, $name.", "Sudah klik nomor $n, $name."))
+}
+
+private val bareScrollWords = setOf("turun", "naik", "bawah", "atas", "ke", "lagi", "dikit", "sedikit", "terus", "down", "up", "more", "scroll")
+
+/** "turun", "ke bawah lagi", "naik dikit" tanpa kata scroll. */
+internal fun isBareScroll(words: List<String>) =
+    words.size <= 4 && words.all { it in bareScrollWords } && words.any { it in setOf("turun", "naik", "bawah", "atas", "down", "up") }
+
+private val toEndKeys = arrayOf("paling atas", "paling bawah", "to the top", "to the bottom", "ke atas banget", "ke bawah banget", "mentok")
+
+internal fun isScrollToEnd(text: String) = toEndKeys.any { text.contains(it) } &&
+    Regex("\\b(scroll|gulir|geser|ke|to|balik|kembali)\\b").containsMatchIn(text)
+
+internal fun CommandHandler.scrollToEnd(text: String): Reply {
+    if (!ScreenControl.available) return needAccessibility()
+    val down = Regex("\\b(bawah|bottom)\\b").containsMatchIn(text)
+    ScreenControl.scrollToEnd(if (down) ScreenControl.Direction.DOWN else ScreenControl.Direction.UP) { }
+    return Reply(if (down) t("Going to the bottom.", "Ke paling bawah.") else t("Back to the top.", "Ke paling atas."))
+}

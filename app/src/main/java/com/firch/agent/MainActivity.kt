@@ -391,16 +391,17 @@ class MainActivity : Activity() {
             startActivity(Intent(this@MainActivity, RoutinesActivity::class.java))
         }
         updateRow = row("⬇", "Pembaruan", "", trailing = "", tint = Ui.GOOD) { onUpdateClicked() }
-        val app = card("Aplikasi").apply { rows(routines, updateRow) }
+        val report = row("📋", "Kirim laporan", "Firch salah dengar / tidak jawab? Salin lognya untuk diperbaiki", tint = Ui.ACCENT) { sendReport() }
+        val app = card("Aplikasi").apply { rows(routines, report, updateRow) }
         return listOf(smart, people, hearing, app)
     }
 
     private fun examplesCard() = card("Coba bilang").apply {
         val groups = linkedMapOf(
-            "📱 Aplikasi & layar" to listOf("Firch, buka WhatsApp", "Close it", "Klik subscribe", "Scroll ke bawah", "Ketik halo", "Aku harus ngapain?", "Baca layar"),
+            "📱 Aplikasi & layar" to listOf("Firch, buka WhatsApp", "Close it", "Klik subscribe", "Scroll ke bawah", "Tekan yang kedua", "Ke paling atas", "Ketik halo", "Aku harus ngapain?", "Baca layar"),
             "💬 Pesan & telepon" to listOf("Telpon sayang di WA", "Buka chat sayang", "Kirim pesan aku kangen", "Ada pesan dari sayang?"),
-            "🎵 Musik" to listOf("Putar lagu Tulus di Spotify", "Play music on YT Music", "Next", "Lebih keras lagi", "Pause"),
-            "⏰ Waktu" to listOf("Ingatkan aku minum obat jam 8", "Alarm jam 6 pagi", "Jangan ganggu sejam", "Berapa hari lagi 17 Agustus?"),
+            "🎵 Musik" to listOf("Putar lagu Tulus di Spotify", "Play music", "Lagu apa ini?", "Next", "Lebih keras lagi", "Pause"),
+            "⏰ Waktu" to listOf("Ingatkan aku minum obat jam 8", "Alarm jam 6 pagi", "Timer 10 menit", "Mulai stopwatch", "Jangan ganggu sejam", "Berapa hari lagi 17 Agustus?"),
             "✨ Tanya" to listOf("Berapa 25 persen dari 80 ribu?", "Siapa itu BJ Habibie?", "Aku bosen nih", "Ulangi"),
             "🔦 HP" to listOf("Nyalakan senter", "Matikan senter", "Terlalu terang", "Kunci HP", "Firch, di mana kamu?")
         )
@@ -612,6 +613,31 @@ class MainActivity : Activity() {
                 WhatsappListener.setMode(this, WhatsappListener.Mode.SELECTED)
                 toast("Hanya pesan dari kontak pilihan yang dibacakan")
                 render()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    /** Laporan disalin ke clipboard dan bisa langsung dibagikan (WA, email, …). */
+    private fun sendReport() {
+        val text = Report.build(this)
+        dialog().setTitle("Kirim laporan")
+            .setMessage(
+                "Laporan berisi versi Firch, izin, pengaturan, dan ${FirchBus.log.size} baris log terakhir.\n\n" +
+                    "Log bisa memuat nama kontak dan isi pesan yang dibacakan. Periksa dulu sebelum dikirim.\n\n" +
+                    "Tips: tekan ini tepat setelah Firch bermasalah."
+            )
+            .setPositiveButton("Salin & bagikan") { _, _ ->
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Laporan Firch", text))
+                Toast.makeText(this, "Laporan disalin", Toast.LENGTH_SHORT).show()
+                val share = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "Laporan Firch v${BuildConfig.VERSION_NAME}")
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                runCatching { startActivity(Intent.createChooser(share, "Kirim laporan lewat…")) }
+            }
+            .setNeutralButton("Lihat") { _, _ ->
+                dialog().setTitle("Isi laporan").setMessage(text).setPositiveButton("Tutup", null).show()
             }
             .setNegativeButton("Batal", null)
             .show()

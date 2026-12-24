@@ -90,6 +90,45 @@ object ScreenControl {
         return if (tap(r.exactCenterX(), r.exactCenterY())) name else null
     }
 
+    /**
+     * "tekan yang kedua": item daftar ke-[n] (1 = paling atas) di isi layar: hasil pencarian, chat, lagu, video.
+     * Item = elemen yang bisa diklik, cukup lebar (≥ 40% layar), di bawah bilah atas dan di atas bilah navigasi.
+     */
+    fun clickNth(n: Int): String? {
+        val svc = service() ?: return null
+        val m = svc.resources.displayMetrics
+        val top = m.heightPixels * 0.15
+        val bottom = m.heightPixels * 0.92
+        val items = nodes().filter { it.isVisibleToUser && it.isClickable && !it.isEditable }
+            .map { it to Rect().also { r -> it.getBoundsInScreen(r) } }
+            .filter { (_, r) -> r.top >= top && r.bottom <= bottom && r.width() >= m.widthPixels * 0.4 && r.height() >= 48 }
+            // Item yang berisi item lain (wadah daftar) dibuang; ambil yang paling dalam.
+            .let { list -> list.filter { (_, r) -> list.none { (_, o) -> o != r && r.contains(o) && o.height() < r.height() } } }
+            .distinctBy { it.second.top / 24 }
+            .sortedBy { it.second.top }
+        val (node, r) = items.getOrNull(n - 1) ?: return null
+        val name = allText(node).ifEmpty { "item $n" }
+        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return name
+        return if (tap(r.exactCenterX(), r.exactCenterY())) name else null
+    }
+
+    /** Tulisan pertama di dalam [n] atau anaknya. */
+    private fun allText(n: AccessibilityNodeInfo): String {
+        val all = mutableListOf<AccessibilityNodeInfo>().also { walk(n, it) }
+        return all.map { label(it).trim() }.firstOrNull { it.length > 1 }?.take(40) ?: ""
+    }
+
+    /** Scroll berkali-kali sampai mentok (paling atas / paling bawah). */
+    fun scrollToEnd(dir: Direction, done: (Boolean) -> Unit) {
+        var count = 0
+        fun step() {
+            val moved = scroll(dir)
+            count++
+            if (moved && count < 15) main.postDelayed({ step() }, 450) else done(count > 1 || moved)
+        }
+        step()
+    }
+
     /** "klik subscribe": tekan tombolnya; jika tidak bisa diklik, ketuk tengahnya. Mengembalikan tulisan yang ditekan. */
     fun click(wanted: String): String? {
         val node = find(wanted) ?: return null

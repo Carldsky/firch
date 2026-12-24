@@ -331,6 +331,15 @@ class CommandHandler(internal val context: Context) {
             system != null -> runSystem(system)
             // "Firch, di mana kamu?" / "find my phone": HP berbunyi keras dan senter berkedip.
             has(*findPhoneKeys) || text in setOf("di mana", "dimana") -> findPhone()
+            // Timer & stopwatch: "timer 10 menit", "sisa timer?", "mulai stopwatch", "stopwatch berapa?"
+            isStopwatchCommand(text) -> stopwatch(text)
+            isTimerCommand(text) -> timer(text)
+            // "lagu apa ini?", "siapa penyanyinya?"
+            has(*nowPlayingKeys) -> nowPlaying()
+            // "tekan yang kedua", "buka nomor 3", "play the first one"
+            ordinalTap(words) != null -> tapNth(ordinalTap(words)!!)
+            isScrollToEnd(text) -> scrollToEnd(text)
+            isBareScroll(words) -> screenScroll(listOf("scroll") + words)!!
             // Mengoperasikan aplikasi yang sedang terbuka.
             words.first() in clickVerbs && words.size > 1 -> screenClick(words)
             words.first() in typeVerbs && words.size > 1 -> screenType(words)
