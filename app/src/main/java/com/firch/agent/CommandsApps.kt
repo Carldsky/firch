@@ -31,6 +31,7 @@ internal fun CommandHandler.launch(app: Pair<String, String>): Reply {
     lastAppPkg = app.second
     lastAppName = app.first
     lastAppAt = System.currentTimeMillis()
+    if (app.second != context.packageName) Habits.record(context, "buka ${app.first}", "open:${app.first}")
     return if (start(intent)) Reply(t("Opening ${app.first}.", "Membuka ${app.first}."))
     else Reply(t("I couldn't open ${app.first}, sir.", "${app.first} gak bisa dibuka."))
 }

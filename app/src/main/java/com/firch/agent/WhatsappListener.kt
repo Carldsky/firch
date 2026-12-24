@@ -75,8 +75,10 @@ class WhatsappListener : NotificationListenerService() {
             onWhatsappCall(sbn)
             return
         }
-        val mode = mode(this)
-        if (mode == Mode.OFF) return
+        val saved = mode(this)
+        if (saved == Mode.OFF) return
+        // Mode berkendara: semua chat pribadi dibacakan, supaya kamu tidak perlu melihat HP.
+        val mode = if (Driving.active) Mode.ALL else saved
         val n = sbn.notification
         if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = n.extras

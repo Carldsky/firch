@@ -12,6 +12,7 @@ object Report {
         val time = SimpleDateFormat("d MMM yyyy HH:mm", Locale.US).format(Date())
         appendLine("=== Laporan Firch v${BuildConfig.VERSION_NAME} · $time ===")
         appendLine("HP: ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("Mode berkendara: ${if (Driving.active) "aktif" else "mati"} (otomatis ${onOff(Driving.auto(context))}) · kebiasaan ${Habits.count(context)} (${onOff(Habits.enabled(context))})")
         appendLine("Jam tidur: ${if (SleepHours.enabled(context)) SleepHours.clock(SleepHours.from(context)) + "–" + SleepHours.clock(SleepHours.to(context)) else "mati"}")
         appendLine("Status: ${FirchBus.status} · service ${if (FirchService.running) "jalan" else "mati"}")
         appendLine(

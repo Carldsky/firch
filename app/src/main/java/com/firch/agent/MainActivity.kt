@@ -80,6 +80,8 @@ class MainActivity : Activity() {
     private lateinit var quietRow: Ui.Row
     private lateinit var updateRow: Ui.Row
     private lateinit var sleepRow: Ui.Row
+    private lateinit var driveRow: Ui.Row
+    private lateinit var habitRow: Ui.Row
     private lateinit var offlineRow: Ui.Row
     private lateinit var brainRow: Ui.Row
     private var brainProgress: String? = null
@@ -368,7 +370,8 @@ class MainActivity : Activity() {
         brainRow = row("🤖", "Otak AI offline", "", switch = true, tint = Ui.ACCENT2) { onBrainClicked() }
         learnedRow = row("🧠", "Yang dipelajari Firch", "", tint = Ui.GOOD) { showLearned() }
         missesRow = row("❓", "Kalimat yang belum dipahami", "", tint = Ui.WARN) { showMisses() }
-        val smart = card("Kecerdasan").apply { rows(brainRow, learnedRow, missesRow) }
+        habitRow = row("🔁", "Belajar kebiasaan", "", switch = true, tint = Ui.GOOD) { chooseHabits() }
+        val smart = card("Kecerdasan").apply { rows(brainRow, learnedRow, habitRow, missesRow) }
 
         val nick = row("💞", "Nama panggilan kontak", "\"babe\" → Sayang, \"mama\" → Ibu, …", tint = Ui.ACCENT3) {
             startActivity(Intent(this@MainActivity, NicknamesActivity::class.java))
@@ -379,7 +382,8 @@ class MainActivity : Activity() {
             else Prefs.setQuietUntil(this@MainActivity, System.currentTimeMillis() + 60 * 60_000L)
             render()
         }
-        val people = card("Pesan & panggilan").apply { rows(nick, announceRow, quietRow) }
+        driveRow = row("🚗", "Mode berkendara", "", switch = true, tint = Ui.ACCENT) { chooseDriving() }
+        val people = card("Pesan & panggilan").apply { rows(nick, announceRow, driveRow, quietRow) }
 
         val voice = row("🗣", "Suara Firch", "Pilih suara yang lebih natural", tint = Ui.ACCENT2) { openVoiceSettings() }
         offlineRow = row("📴", "Deteksi \"Firch\" offline", "", switch = true) { onOfflineClicked() }
@@ -403,7 +407,7 @@ class MainActivity : Activity() {
             "📱 Aplikasi & layar" to listOf("Firch, buka WhatsApp", "Close it", "Klik subscribe", "Scroll ke bawah", "Tekan yang kedua", "Ke paling atas", "Ketik halo", "Aku harus ngapain?", "Baca layar"),
             "💬 Pesan & telepon" to listOf("Telpon sayang di WA", "Buka chat sayang", "Kirim pesan aku kangen", "Ada pesan dari sayang?"),
             "🎵 Musik" to listOf("Putar lagu Tulus di Spotify", "Play music", "Lagu apa ini?", "Abis ini putar Noah", "Next", "Lebih keras lagi", "Pause"),
-            "⏰ Waktu" to listOf("Ingatkan aku minum obat jam 8", "Alarm jam 6 pagi", "Timer 10 menit", "Mulai stopwatch", "Besok hujan gak?", "Jangan ganggu sejam", "Berapa hari lagi 17 Agustus?"),
+            "⏰ Waktu" to listOf("Ingatkan aku minum obat jam 8", "Mode berkendara", "Alarm jam 6 pagi", "Timer 10 menit", "Mulai stopwatch", "Besok hujan gak?", "Jangan ganggu sejam", "Berapa hari lagi 17 Agustus?"),
             "✨ Tanya" to listOf("Berapa 25 persen dari 80 ribu?", "Siapa itu BJ Habibie?", "Aku bosen nih", "Ulangi"),
             "🔦 HP" to listOf("Nyalakan senter", "Matikan senter", "Terlalu terang", "Kunci HP", "Firch, di mana kamu?")
         )
@@ -539,6 +543,18 @@ class MainActivity : Activity() {
         }
         sleepRow.subtitle.visibility = View.VISIBLE
         sleepRow.setOn(sleepOn)
+        val devices = Driving.devices(this)
+        driveRow.subtitle.text = when {
+            Driving.active -> "Sedang aktif" + (Driving.device?.let { " · $it" } ?: "") + " · ketuk untuk atur"
+            Driving.auto(this) -> "Otomatis saat " + (if (devices.isEmpty()) "Bluetooth audio tersambung" else devices.joinToString(", ") + " tersambung")
+            else -> "Mati · semua pesan WA dibacakan saat nyetir"
+        }
+        driveRow.subtitle.visibility = View.VISIBLE
+        driveRow.setOn(Driving.auto(this) || Driving.active)
+        val habits = Habits.count(this)
+        habitRow.subtitle.text = if (Habits.enabled(this)) "$habits kebiasaan tercatat · Firch menawarkan di jam yang biasa" else "Mati"
+        habitRow.subtitle.visibility = View.VISIBLE
+        habitRow.setOn(Habits.enabled(this))
 
         val learned = Learned.phrases(this).size + Learned.aliases(this).size
         learnedRow.subtitle.text = if (learned == 0) "Belum ada. Firch belajar sendiri saat kamu memperbaiki perintah"
@@ -626,6 +642,60 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun chooseDriving() {
+        val auto = Driving.auto(this)
+        val items = mutableListOf(
+            if (auto) "Matikan otomatis" else "Nyalakan otomatis saat Bluetooth tersambung",
+            "Pilih perangkat (mobil/headset)…",
+            if (Driving.active) "Matikan mode berkendara sekarang" else "Nyalakan sekarang"
+        )
+        dialog().setTitle("Mode berkendara")
+            .setItems(items.toTypedArray()) { _, i ->
+                when (i) {
+                    0 -> { Driving.setAuto(this, !auto); render() }
+                    1 -> chooseDriveDevices()
+                    2 -> { if (Driving.active) Driving.stop() else Driving.start(null); render() }
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun chooseDriveDevices() {
+        val seen = Driving.seen(this).toList()
+        if (seen.isEmpty()) {
+            dialog().setTitle("Belum ada perangkat")
+                .setMessage("Sambungkan HP ke Bluetooth mobil atau headset sekali saat Firch menyala, lalu buka menu ini lagi.\n\nSelama belum dipilih, semua perangkat Bluetooth audio memicu mode berkendara.")
+                .setPositiveButton("Oke", null).show()
+            return
+        }
+        val chosen = Driving.devices(this)
+        val checked = seen.map { it in chosen }.toBooleanArray()
+        dialog().setTitle("Perangkat pemicu")
+            .setMultiChoiceItems(seen.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton("Simpan") { _, _ ->
+                Driving.setDevices(this, seen.filterIndexed { i, _ -> checked[i] }.toSet())
+                render()
+            }
+            .setNeutralButton("Semua perangkat") { _, _ -> Driving.setDevices(this, emptySet()); render() }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun chooseHabits() {
+        val on = Habits.enabled(this)
+        dialog().setTitle("Belajar kebiasaan")
+            .setMessage(
+                "Firch mencatat aplikasi dan musik yang kamu buka lewat suara, beserta jamnya. Kalau 3 hari atau lebih kamu " +
+                    "melakukan hal yang sama di jam yang mirip, Firch menawarkannya saat kamu memanggilnya.\n\n" +
+                    "Contoh: \"Good morning, sir. Mau buka ArchiveMusic seperti biasa?\"\n\nSemua tersimpan di HP saja."
+            )
+            .setPositiveButton(if (on) "Matikan" else "Nyalakan") { _, _ -> Habits.setEnabled(this, !on); render() }
+            .setNeutralButton("Hapus catatan") { _, _ -> Habits.clear(this); render() }
+            .setNegativeButton("Tutup", null)
             .show()
     }
 

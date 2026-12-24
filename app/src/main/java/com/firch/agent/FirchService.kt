@@ -144,6 +144,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         // Dibacakan dengan suara sesuai bahasa pesannya; percakapan balasannya ikut bahasa itu.
         Lang.set(Lang.detect(text) ?: Lang.indo)
         pendingAction = { commands.replyTo(sender) }
+        softOffer = false
         declineAction = null
         confirmRetries = 0
         continuing = false
@@ -179,6 +180,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         }
         Prefs.setWasRunning(this, true)
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        runCatching { audio.registerAudioDeviceCallback(deviceCallback, main) }
         registerReceiver(phoneReceiver, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED))
         if (OfflineWake.enabled(this)) {
             offline = OfflineWake.Listener(this) { heard ->
@@ -254,7 +256,9 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             (modeListener as? AudioManager.OnModeChangedListener)?.let { audio.removeOnModeChangedListener(it) }
         }
         mode = Mode.IDLE
-        main.removeCallbacksAndMessages(null)
+runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
+        Driving.stop()
+                main.removeCallbacksAndMessages(null)
         Thread { Brain.unload() }.start()
         releaseDuck()
         unmuteBeep()
@@ -415,6 +419,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         continuing = false
         confirmRetries = 0
         val telecom = getSystemService(TelecomManager::class.java)
+        softOffer = false
         pendingAction = {
             val ok = if (whatsapp) WhatsappListener.answerCall() else runCatching {
                 @Suppress("DEPRECATION", "MissingPermission")
@@ -730,8 +735,64 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             // "Hello Firch, buka YouTube" dalam satu kalimat: langsung kerjakan.
             onCommand(listOf(rest))
         } else {
-            say(Talk.greeting(this)) { listen(Mode.COMMAND) }
+            // Kebiasaan di jam ini (mis. tiap pagi buka ArchiveMusic): tawarkan sekalian.
+            val offer = Habits.offer(this)
+            if (offer != null) {
+                FirchBus.log("Kebiasaan: ${offer.cmd}")
+                pendingAction = { commands.execute(listOf(offer.cmd)) }
+                declineAction = null
+                confirmRetries = 0
+                softOffer = true
+                say(Talk.greeting(this) + " " + Talk.habitOffer(offer.label)) { listen(Mode.CONFIRM) }
+            } else say(Talk.greeting(this)) { listen(Mode.COMMAND) }
         }
+    }
+
+    /** Pertanyaan tawaran (kebiasaan, mode berkendara): jawaban selain ya/tidak dianggap perintah biasa. */
+    private var softOffer = false
+
+    // ---- Mode berkendara: Bluetooth audio tersambung/terputus ----
+
+    private fun btName(d: android.media.AudioDeviceInfo): String? {
+        val bt = d.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || d.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+            (Build.VERSION.SDK_INT >= 31 && d.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET)
+        return if (bt) d.productName?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: "Bluetooth" else null
+    }
+
+    private val deviceCallback = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) {
+            val name = added.firstNotNullOfOrNull { btName(it) } ?: return
+            Driving.addSeen(this@FirchService, name)
+            if (Driving.active || !Driving.triggers(this@FirchService, name)) return
+            Driving.start(name)
+            main.postDelayed({ drivingHello() }, 2500)
+        }
+
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) {
+            if (!Driving.active || Driving.device == null) return
+            val still = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { btName(it) }
+            if (Driving.device !in still) {
+                Driving.stop()
+                notice(Lang.t("Driving mode off.", "Mode berkendara mati.")) {}
+            }
+        }
+    }
+
+    /** Baru masuk mobil: sapa, dan tawarkan musik kalau belum ada yang diputar. */
+    private fun drivingHello() {
+        if (mode != Mode.WAKE || inCall() || Prefs.silent(this)) return
+        recognizer?.cancel()
+        offline?.stop()
+        val hello = Lang.t("Driving mode on. I'll read your messages out loud.", "Mode berkendara nyala. Pesan WA kubacakan.")
+        if (audio.isMusicActive) {
+            say("$hello " + Lang.t("Drive safe, sir.", "Hati-hati di jalan.")) { listen(Mode.WAKE) }
+            return
+        }
+        pendingAction = { commands.execute(listOf("putar musik")) }
+        declineAction = null
+        confirmRetries = 0
+        softOffer = true
+        say("$hello " + Lang.t("Want some music, sir?", "Mau sambil dengar musik?")) { listen(Mode.CONFIRM) }
     }
 
     private fun onCommand(texts: List<String>) {
@@ -868,6 +929,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         // Firch bertanya dulu: tunggu "ya" atau "tidak".
         reply.pending?.let { action ->
             pendingAction = action
+            softOffer = false
             confirmRetries = 0
             say(Talk.askLead() + reply.speech) { listen(Mode.CONFIRM) }
             return
@@ -905,6 +967,29 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         val action = pendingAction ?: return listen(Mode.WAKE)
         if (texts.isNotEmpty()) FirchBus.log("Jawaban: ${texts.first()}")
         val answer = texts.firstNotNullOfOrNull { YesNo.parse(it) }
+        // Tawaran (kebiasaan / musik saat berkendara): "tidak" = santai saja, perintah lain langsung dikerjakan.
+        if (softOffer) {
+            softOffer = false
+            when {
+                answer == true -> {}
+                answer == false && texts.first().trim().split(" ").size < 3 -> {
+                    pendingAction = null
+                    windowUntil = SystemClock.elapsedRealtime() + windowMs
+                    say(Lang.t("Alright. What can I do for you?", "Oke. Mau apa?")) { listen(Mode.COMMAND) }
+                    return
+                }
+                texts.isEmpty() -> {
+                    pendingAction = null
+                    listen(Mode.COMMAND)
+                    return
+                }
+                else -> {
+                    pendingAction = null
+                    onCommand(texts)
+                    return
+                }
+            }
+        }
         // Ditolak: Firch mencatatnya supaya bisa belajar dari koreksimu (bukan untuk pertanyaan telepon).
         if (answer == false && declineAction == null) commands.rejected()
         // "Bukan, instagram" / "no, I mean mama": batalkan dan kerjakan koreksinya.

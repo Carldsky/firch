@@ -104,6 +104,7 @@ internal fun CommandHandler.playMusic(text: String): Reply {
         val open = context.packageManager.getLaunchIntentForPackage(app.pkg)
         if (open == null || !start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
         noteApp(app)
+        Habits.record(context, "putar musik", "music:${app.name}")
         return followUp(t("${app.name} is open. What song should I play, sir?", "${app.name} sudah terbuka. Mau lagu apa?")) { ans ->
             if (ans in anySong) {
                 ensurePlaying(null)
@@ -132,6 +133,7 @@ internal fun CommandHandler.playSong(app: MusicApp, query: String): Reply {
         .setPackage(app.pkg)
     val direct = app.labels.isEmpty() && context.packageManager.resolveActivity(search, 0) != null
     noteApp(app)
+    Habits.record(context, "putar $query", "song:$query")
     if (direct) {
         if (!start(search)) return Reply(t("I couldn't play music, sir.", "Musiknya gak bisa diputar."))
         ensurePlaying(query)

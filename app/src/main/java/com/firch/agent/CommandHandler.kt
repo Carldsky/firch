@@ -331,6 +331,8 @@ class CommandHandler(internal val context: Context) {
             system != null -> runSystem(system)
             // "Firch, di mana kamu?" / "find my phone": HP berbunyi keras dan senter berkedip.
             has(*findPhoneKeys) || text in setOf("di mana", "dimana") -> findPhone()
+            // "mode berkendara", "aku lagi nyetir", "matikan mode berkendara", "udah sampai"
+            Driving.command(text) != null -> driving(Driving.command(text)!!)
             // Timer & stopwatch: "timer 10 menit", "sisa timer?", "mulai stopwatch", "stopwatch berapa?"
             isStopwatchCommand(text) -> stopwatch(text)
             isTimerCommand(text) -> timer(text)

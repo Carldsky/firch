@@ -132,6 +132,20 @@ object Talk {
         )
     )
 
+    /** Tawaran kebiasaan: "Mau buka ArchiveMusic seperti biasa?" */
+    fun habitOffer(label: String): String {
+        val kind = label.substringBefore(":")
+        val what = label.substringAfter(":")
+        return when (kind) {
+            "open" -> pick(listOf("Want me to open $what like usual, sir?", "Shall I open $what, like always?"),
+                listOf("Mau buka $what seperti biasa?", "Buka $what kayak biasanya?"))
+            "music" -> pick(listOf("Some music on $what like usual, sir?", "Shall I put on some music, like always?"),
+                listOf("Mau putar musik di $what seperti biasa?", "Setel musik kayak biasanya?"))
+            else -> pick(listOf("Want to play $what like usual, sir?", "Shall I play $what again?"),
+                listOf("Mau putar $what seperti biasa?", "Putar $what lagi kayak biasanya?"))
+        }
+    }
+
     fun didntCatch() = t("Sorry sir, I didn't catch that.", "Maaf, aku gak dengar jelas.")
     fun goodbye() = t("I'll be here if you need me, sir.", "Aku standby ya, panggil aja kalau perlu.")
     fun wontDoIt() = t("Okay, I won't do it.", "Oke, gak jadi kulakukan.")

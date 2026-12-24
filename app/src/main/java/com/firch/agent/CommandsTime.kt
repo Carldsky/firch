@@ -66,3 +66,12 @@ internal fun CommandHandler.stopwatch(said: String): Reply {
         else -> Reply(t("The stopwatch is at ${Durations.say(elapsed, false)}.", "Stopwatch-nya sudah ${Durations.say(elapsed, true)}."))
     }
 }
+
+internal fun CommandHandler.driving(on: Boolean): Reply {
+    if (on == Driving.active) return Reply(if (on) t("Driving mode is already on, sir.", "Mode berkendara sudah nyala.") else t("Driving mode is already off.", "Mode berkendara sudah mati."))
+    if (on) Driving.start(null) else Driving.stop()
+    return Reply(
+        if (on) t("Driving mode on. I'll read your messages out loud. Drive safe, sir.", "Mode berkendara nyala. Pesan WA kubacakan semua. Hati-hati di jalan.")
+        else t("Driving mode off. Welcome, sir.", "Mode berkendara mati. Selamat sampai.")
+    )
+}
