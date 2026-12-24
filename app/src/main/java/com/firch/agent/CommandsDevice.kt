@@ -35,7 +35,10 @@ internal fun CommandHandler.battery(): Reply {
     )
 }
 
-internal fun torchOff(words: List<String>) = words.any { it in setOf("mati", "matikan", "off", "padamkan", "padam") }
+/** "matikan senter", "turn off the flashlight", "senter off", "nonaktifkan flash". */
+internal fun torchOff(words: List<String>) = words.any {
+    it in setOf("mati", "matikan", "matiin", "off", "padamkan", "padam", "nonaktifkan", "disable", "stop", "hentikan")
+} || words.windowed(2).any { it[0] == "turn" && it[1] == "of" }
 
 internal fun CommandHandler.torch(words: List<String>): Reply {
     val off = torchOff(words)
@@ -84,4 +87,10 @@ internal fun CommandHandler.alarm(text: String): Reply {
         if (start(intent)) Reply(t("Alarm set for $clock, sir.", "Alarm jam $clock sudah dipasang."))
         else Reply(t("I couldn't find a clock app, sir.", "Aplikasi jamnya gak ketemu."))
     }
+}
+
+/** "matikan alarm": menghentikan alarm yang sedang berbunyi. */
+internal fun CommandHandler.dismissAlarm(): Reply {
+    val ok = start(Intent(AlarmClock.ACTION_DISMISS_ALARM).putExtra(AlarmClock.EXTRA_ALARM_SEARCH_MODE, AlarmClock.ALARM_SEARCH_MODE_NEXT))
+    return if (ok) Reply(t("Alarm dismissed.", "Alarm dimatikan.")) else Reply(t("I couldn't stop the alarm, sir.", "Alarmnya gak bisa kumatikan."))
 }

@@ -353,6 +353,7 @@ class CommandHandler(internal val context: Context) {
             louder != 0 && words.first() !in messageStarts -> relativeVolumeReply(louder)
             // "berapa hari lagi tanggal 17 agustus", "hari apa natal", "tanggal berapa 30 hari lagi"
             dateAnswer != null -> dateMath(dateAnswer)
+            has("alarm") && (torchOff(words) || has("stop", "hentikan", "dismiss", "batalkan", "cancel")) -> dismissAlarm()
             has("alarm") -> alarm(text)
             has("jam berapa", "pukul berapa", "what time") -> time()
             has("tanggal", "hari apa", "what day", "date") -> date()
@@ -377,6 +378,8 @@ class CommandHandler(internal val context: Context) {
                 mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS, t("Previous song.", "Lagu sebelumnya."))
             has("resume", "lanjutkan musik", "lanjutkan lagu") ->
                 mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
+            // "tutup youtube", "close whatsapp", "keluar dari instagram", "tutup aplikasi ini"
+            words.first() in closeVerbs -> closeApp(words.drop(1))
             words.any { it in callVerbs } && words.first() !in openVerbs -> call(words)
             // Kata "buka/open" boleh di mana saja: "yo open my google bro".
             words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))

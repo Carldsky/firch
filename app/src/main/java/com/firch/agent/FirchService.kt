@@ -67,7 +67,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private var mode = Mode.IDLE
     private var useDeviceLanguage = false
     /** Mengenali campuran Indonesia–Inggris dalam satu kalimat (Android 14+, jika didukung). */
-    private var languageSwitch = true
+    private var languageSwitch = false
 
     /** Nama yang sering kamu ucapkan (panggilan, kontak, aplikasi): pengenal suara lebih mudah menangkapnya. */
     @Volatile private var biasing: ArrayList<String> = arrayListOf("Firch", "WhatsApp", "YouTube")
@@ -84,15 +84,11 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             runCatching { Routines.all(this).forEach { out += it.name } }
             runCatching {
                 val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                packageManager.queryIntentActivities(launcher, 0).take(150)
+                packageManager.queryIntentActivities(launcher, 0).take(40)
                     .forEach { out += it.loadLabel(packageManager).toString() }
             }
-            runCatching {
-                commands.contacts.all().take(150).forEach { c ->
-                    Contacts.normalize(c.name).takeIf { it.isNotBlank() }?.let { out += it }
-                }
-            }
-            biasing = ArrayList(out.filter { it.length in 2..40 }.take(300))
+            // Daftar pendek saja: terlalu banyak nama membuat pengenal suara malah salah tangkap.
+            biasing = ArrayList(out.filter { it.length in 2..30 }.take(60))
         }.start()
     }
     private var commandRetries = 0

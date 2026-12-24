@@ -78,4 +78,13 @@ class AnswersTest {
         assertNull(brightnessAction("screenshot layar"))
         assertNull(brightnessAction("buka whatsapp"))
     }
+
+    @Test
+    fun reverseCommands() {
+        assertTrue(torchOff("turn off the flashlight".split(" ")))
+        assertTrue(torchOff("matiin senter".split(" ")))
+        assertTrue(torchOff("turn of flashlight".split(" ")))
+        assertTrue(!torchOff("turn on the flashlight".split(" ")))
+        assertTrue("tutup" in closeVerbs && "close" in closeVerbs)
+    }
 }

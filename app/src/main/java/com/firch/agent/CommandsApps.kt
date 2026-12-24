@@ -87,3 +87,45 @@ internal fun levenshtein(a: String, b: String): Int {
     }
     return dp[b.length]
 }
+
+// ---- Menutup aplikasi ----
+
+internal val closeVerbs = setOf("tutup", "close", "exit", "quit", "keluar", "keluarkan", "tutupkan", "keluar dari")
+
+private val thisApp = setOf("", "ini", "itu", "this", "it", "that", "aplikasi ini", "app ini", "yang ini", "sekarang", "dari sini")
+
+/**
+ * "tutup youtube", "close whatsapp", "tutup aplikasi ini", "keluar".
+ * Android tidak mengizinkan menutup paksa aplikasi lain: Firch kembali ke layar utama lalu
+ * menghentikan aplikasi itu di latar belakang (seperti membersihkan dari memori).
+ */
+internal fun CommandHandler.closeApp(rest: List<String>): Reply {
+    val words = rest.dropWhile { it in setOf("dari", "from", "out", "of") }
+    // "tutup chat" = keluar dari chat yang sedang terbuka.
+    if (words.firstOrNull() in setOf("chat", "obrolan", "percakapan")) {
+        return if (FirchAccessibility.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            Reply(t("Closed the chat.", "Chat ditutup."))
+        else Reply(t("Please turn on the Firch accessibility service first, sir.", "Aktifkan dulu layanan aksesibilitas Firch."))
+    }
+    val name = cleanAppName(words.joinToString(" "))
+    val app: Pair<String, String> = if (name in thisApp) {
+        val pkg = ScreenControl.foregroundPackage() ?: lastAppPkg
+            ?: return followUp(t("Which app should I close, sir?", "Mau tutup aplikasi apa?")) { ans -> closeApp(ans.split(" ")) }
+        val label = runCatching {
+            context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
+        }.getOrDefault("the app")
+        label to pkg
+    } else findApp(name, strict = false) ?: return Reply(
+        t("I couldn't find an app called $name, sir.", "Aplikasi $name gak ketemu."), missed = name
+    )
+    if (app.second == context.packageName) return Reply(t("I'll stay right here, sir.", "Aku tetap di sini."))
+    // Kembali ke layar utama dulu, supaya aplikasinya pindah ke latar belakang.
+    if (!FirchAccessibility.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)) {
+        context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    val am = context.getSystemService(android.app.ActivityManager::class.java)
+    main.postDelayed({ runCatching { am.killBackgroundProcesses(app.second) } }, 900)
+    if (lastAppPkg == app.second) lastAppPkg = null
+    if (app.second == "com.whatsapp") whatsappOpenedAt = 0L
+    return Reply(t("Closed ${app.first}.", "${app.first} ditutup."))
+}
