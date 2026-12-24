@@ -132,14 +132,11 @@ object Brain {
     /** Hasil berpikir: perintah yang harus dijalankan, atau jawaban yang diucapkan. */
     data class Thought(val command: String?, val answer: String?)
 
-    /** Berjalan di thread latar; [done] dipanggil dengan null jika gagal. */
-    fun think(c: Context, said: String, done: (Thought?) -> Unit) {
-        Thread {
-            val out = runCatching {
+    /** Menjalankan model dengan [prompt] lengkap (format chat Qwen). Harus di thread latar. */
+    private fun generate(c: Context, prompt: String): String? = runCatching {
                 synchronized(lock) {
                     val llm = load(c)
                     lastUsed = System.currentTimeMillis()
-                    if (System.currentTimeMillis() - historyAt > 3 * 60_000L) history.clear()
                     val session = LlmInferenceSession.createFromOptions(
                         llm,
                         LlmInferenceSession.LlmInferenceSessionOptions.builder()
@@ -153,17 +150,24 @@ object Brain {
                             .build()
                     )
                     try {
-                        session.addQueryChunk(prompt(said, history.toList(), Date()))
+                        session.addQueryChunk(prompt)
                         session.generateResponse()
                     } finally {
                         session.close()
                     }
                 }
-            }.onFailure { FirchBus.log("Otak AI gagal: ${it.message}") }.getOrNull()
-            unloader.removeCallbacksAndMessages(null)
-            unloader.postDelayed({
-                if (System.currentTimeMillis() - lastUsed >= IDLE_MS) Thread { unload() }.start()
-            }, IDLE_MS)
+            }.onFailure { FirchBus.log("Otak AI gagal: ${it.message}") }.getOrNull().also {
+                unloader.removeCallbacksAndMessages(null)
+                unloader.postDelayed({
+                    if (System.currentTimeMillis() - lastUsed >= IDLE_MS) Thread { unload() }.start()
+                }, IDLE_MS)
+            }
+
+    /** Berjalan di thread latar; [done] dipanggil dengan null jika gagal. */
+    fun think(c: Context, said: String, done: (Thought?) -> Unit) {
+        Thread {
+            if (System.currentTimeMillis() - historyAt > 3 * 60_000L) history.clear()
+            val out = generate(c, prompt(said, history.toList(), Date()))
             val t = out?.let { parse(it) }
             if (t?.answer != null) {
                 history.addLast(said to t.answer)
@@ -173,6 +177,18 @@ object Brain {
             done(t)
         }.start()
     }
+
+    /** Saran dari AI tentang layar: "apa yang harus kulakukan?". [done] dengan null jika gagal. */
+    fun advise(c: Context, screen: String, question: String, done: (String?) -> Unit) {
+        Thread {
+            val p = "<|im_start|>system\n" + ADVISE + "<|im_end|>\n<|im_start|>user\nScreen:\n" + screen.take(1500) +
+                "\n\nQuestion: " + question + "<|im_end|>\n<|im_start|>assistant\n"
+            val out = generate(c, p)?.let { parse(it)?.answer ?: it }
+            done(out?.let { Wiki.shorten(it.replace(Regex("[*#_`]"), "").trim()) }?.takeIf { it.isNotBlank() })
+        }.start()
+    }
+
+    private const val ADVISE = """You help the user use their Android phone. You get the text and buttons currently on the screen. In English, in at most two short spoken sentences, say what is happening and what the user should do next. Name buttons exactly as written so the user can say "klik <button>". No lists, no markdown."""
 
     // ---- Prompt (format chat Qwen) ----
 

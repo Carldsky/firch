@@ -158,6 +158,40 @@ object ScreenControl {
     }
 
     /** "baca layar": tulisan yang terlihat, dari atas ke bawah, tanpa pengulangan (maksimal ±60 kata). */
+    /** Gambaran layar saat ini untuk [ScreenGuide]: tulisan, tombol, kolom isian, popup, loading. */
+    fun snapshot(): ScreenGuide.Snapshot? {
+        val svc = service() ?: return null
+        val r = root() ?: return null
+        val all = mutableListOf<AccessibilityNodeInfo>().also { walk(r, it) }.filter { it.isVisibleToUser }
+        val byTop = all.sortedBy { Rect().also { b -> it.getBoundsInScreen(b) }.top }
+        val buttons = LinkedHashSet<String>()
+        val texts = LinkedHashSet<String>()
+        val fields = mutableListOf<ScreenGuide.Field>()
+        var loading = false
+        for (n in byTop) {
+            val cls = n.className?.toString() ?: ""
+            if (cls.contains("ProgressBar")) loading = true
+            if (n.isEditable) {
+                fields += ScreenGuide.Field(n.hintText().ifEmpty { n.contentDescription?.toString() ?: "" }.trim(),
+                    if (n.isShowingHintTextCompat()) "" else n.text?.toString()?.trim() ?: "", n.isFocused)
+                continue
+            }
+            val l = label(n).replace(Regex("\\s+"), " ").take(60)
+            if (l.length < 2) continue
+            var c: AccessibilityNodeInfo? = n
+            var depth = 0
+            while (c != null && !c.isClickable && depth < 3) { c = c.parent; depth++ }
+            if (c != null && c.isClickable && l.length <= 30) buttons += l else texts += l
+        }
+        val screen = Rect(0, 0, svc.resources.displayMetrics.widthPixels, svc.resources.displayMetrics.heightPixels)
+        val bounds = Rect().also { r.getBoundsInScreen(it) }
+        val popup = bounds.height() in 1 until (screen.height() * 0.75).toInt() && bounds.width() < screen.width()
+        return ScreenGuide.Snapshot(r.packageName?.toString() ?: "", texts.toList(), (buttons - texts).toList(), fields, loading, popup)
+    }
+
+    private fun AccessibilityNodeInfo.isShowingHintTextCompat(): Boolean =
+        if (Build.VERSION.SDK_INT >= 26) isShowingHintText else false
+
     fun readScreen(): String? {
         val seen = LinkedHashSet<String>()
         nodes().filter { it.isVisibleToUser }

@@ -334,6 +334,7 @@ class CommandHandler(internal val context: Context) {
             // Mengoperasikan aplikasi yang sedang terbuka.
             words.first() in clickVerbs && words.size > 1 -> screenClick(words)
             words.first() in typeVerbs && words.size > 1 -> screenType(words)
+            has(*screenGuideKeys) -> screenGuide(text)
             has(*readScreenKeys) -> screenRead()
             words.any { it in scrollWords } && scrollDirection(words) != null -> screenScroll(words)!!
             // "ingatkan aku minum obat jam 8", "remind me to call mom in 10 minutes", "pengingat apa saja?"

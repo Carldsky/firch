@@ -10,9 +10,34 @@ internal val clickVerbs = setOf("klik", "click", "tekan", "pencet", "ketuk", "ta
 internal val typeVerbs = setOf("ketik", "ketikkan", "type", "input")
 internal val scrollWords = setOf("scroll", "gulir", "gulirkan", "swipe", "geser")
 internal val readScreenKeys = arrayOf(
-    "baca layar", "bacakan layar", "read the screen", "read screen", "read my screen", "apa yang ada di layar",
-    "what s on the screen", "what s on my screen", "isi layar"
+    "baca layar", "bacakan layar", "read the screen", "read screen", "read my screen", "isi layar", "bacain layar"
 )
+
+/** "apa yang terjadi di layar?", "aku harus ngapain?", "what should I do?" */
+internal val screenGuideKeys = arrayOf(
+    "apa yang terjadi", "apa yang ada di layar", "ada apa di layar", "layar ini apa", "ini layar apa", "jelaskan layar",
+    "jelasin layar", "aku harus ngapain", "harus ngapain", "aku harus apa", "harus apa sekarang", "terus gimana",
+    "ini gimana", "gimana ini", "ini maksudnya apa", "maksudnya apa ini", "ini apa sih", "bantu aku di sini",
+    "what should i do", "what do i do", "what s happening", "what is happening", "what s on the screen",
+    "what s on my screen", "what is this screen", "explain the screen", "explain this", "help me with this",
+    "what does this mean", "ini kenapa", "kenapa ini"
+)
+
+/** Menjelaskan layar dan saran langkah berikutnya; jika otak AI aktif, AI menambahkan sarannya. */
+internal fun CommandHandler.screenGuide(question: String): Reply {
+    if (!ScreenControl.available) return needAccessibility()
+    val snap = ScreenControl.snapshot() ?: return Reply(t("I can't see the screen right now, sir.", "Layarnya gak kelihatan."))
+    val appName = runCatching {
+        context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(snap.pkg, 0)).toString()
+    }.getOrDefault("this app")
+    val text = ScreenGuide.describe(snap, appName)
+    FirchBus.log("Layar: ${ScreenGuide.forBrain(snap, appName).replace("\n", " · ")}")
+    val wantsAdvice = Regex("\\b(ngapain|harus|should|do i|gimana|help|bantu|maksud|mean|kenapa)\\b").containsMatchIn(question)
+    if (wantsAdvice && Brain.enabled(context)) {
+        Brain.advise(context, ScreenGuide.forBrain(snap, appName), question) { tip -> tip?.let { sayLater(it) } }
+    }
+    return Reply(text)
+}
 private val targetFillers = setOf(
     "tombol", "button", "the", "on", "yang", "di", "pada", "ikon", "icon", "menu", "tulisan", "kata", "a", "tab", "nya",
     "dong", "ya", "tolong", "please", "itu", "ini"
