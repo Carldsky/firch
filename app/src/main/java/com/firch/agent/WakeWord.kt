@@ -7,13 +7,14 @@ package com.firch.agent
 object WakeWord {
     /** Ejaan yang cukup dekat dengan "Firch" sehingga diterima tanpa sapaan. */
     private val strongNames = setOf(
-        "firch", "ferch", "firc", "fierch", "virch", "pirch", "firsh", "fersh", "furch", "fyrch"
+        "firch", "ferch", "firc", "furch", "fierch", "virch", "pirch", "firsh", "fersh", "fyrch", "firchh", "phirch", "fhirch"
     )
 
     /** Kata biasa yang mirip "Firch": hanya diterima kalau didahului sapaan. */
     private val weakNames = setOf(
         "first", "fierce", "birch", "perch", "fitch", "fish", "fir", "fis", "fees", "furious",
-        "firs", "virus", "firts", "fist", "pir", "fresh", "fork", "porch", "church"
+        "firs", "virus", "firts", "fist", "pir", "fresh", "fork", "porch", "church", "pers", "fers", "vers", "perc",
+        "ferc", "pirc", "virc", "firc", "fiers", "feerch", "furch", "fitch", "pitch", "peach", "fich", "pich"
     )
 
     private val greetings = setOf("hello", "halo", "hallo", "helo", "hai", "hi", "hey", "hei", "ok", "oke", "okay")

@@ -629,7 +629,14 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             when (mode) {
                 Mode.WAKE -> {
                     val hit = texts.firstNotNullOfOrNull { t -> WakeWord.detect(t)?.let { t to it } }
-                    if (hit != null) onWake(hit.first, hit.second) else relisten(150)
+                    if (hit != null) onWake(hit.first, hit.second) else {
+                        // Tampilkan yang terdengar: kalau "Firch" sering ditulis lain, kelihatan di aplikasi.
+                        texts.firstOrNull()?.takeIf { it.isNotBlank() }?.let {
+                            FirchBus.setStatus("Menunggu \"Firch\" · terdengar: \"${it.take(40)}\"")
+                            if (it.split(" ").size <= 3) FirchBus.log("Terdengar (bukan panggilan): $it")
+                        }
+                        relisten(150)
+                    }
                 }
                 Mode.COMMAND -> onCommand(texts)
                 Mode.CONFIRM -> onConfirm(texts)
@@ -662,6 +669,15 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY, SpeechRecognizer.ERROR_CLIENT -> {
                     resetRecognizer()
                     relisten(500)
+                }
+                // Pengenal suara terputus / terlalu sering diminta: buat ulang dan beri jeda, supaya tidak macet.
+                SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> {
+                    resetRecognizer()
+                    relisten(800)
+                }
+                SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> {
+                    resetRecognizer()
+                    relisten(2500)
                 }
                 else -> { // Tidak ada suara / tidak cocok: hal biasa saat menunggu.
                     when (mode) {

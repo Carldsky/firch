@@ -19,8 +19,13 @@ internal fun CommandHandler.youtube(text: String): Reply {
     if (query.isEmpty()) return openApp("youtube")
     val app = Intent(Intent.ACTION_SEARCH).setPackage("com.google.android.youtube").putExtra(SearchManager.QUERY, query)
     val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query)))
-    return ask(t("Search YouTube for $query?", "Cari $query di YouTube?")) {
-        if (start(app) || start(web)) Reply(t("Searching YouTube for $query.", "Mencari $query di YouTube."))
+    // "putar video kucing di youtube": setelah hasil muncul, video teratas yang cocok diputar.
+    val wantsPlay = text.split(" ").any { it in playVerbs }
+    return ask(if (wantsPlay) t("Play $query on YouTube?", "Putar $query di YouTube?") else t("Search YouTube for $query?", "Cari $query di YouTube?")) {
+        if (start(app) || start(web)) {
+            if (wantsPlay) ensurePlaying(query)
+            Reply(if (wantsPlay) t("Playing $query on YouTube.", "Memutar $query di YouTube.") else t("Searching YouTube for $query.", "Mencari $query di YouTube."))
+        }
         else Reply(t("I couldn't open YouTube, sir.", "YouTube-nya gak bisa dibuka."))
     }
 }
@@ -61,7 +66,11 @@ internal fun CommandHandler.playMusic(text: String): Reply {
     remember { s -> playMusic("play $s" + (named?.let { " on ${it.key}" } ?: "")) }
     if (query.isEmpty()) {
         // "play music on youtube music": buka aplikasinya lalu mulai putar.
-        val app = named?.value?.takeIf { installed(it.pkg) } ?: return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // "putar musik" saja: lanjutkan yang terakhir; kalau tidak ada, buka aplikasi musik pertama dan putar.
+        if (named == null && am.isMusicActive) return Reply(t("Music is already playing, sir.", "Musiknya sudah jalan."))
+        val app = named?.value?.takeIf { installed(it.pkg) } ?: musicApps.values.distinct().firstOrNull { installed(it.pkg) }
+            ?: return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
         val open = context.packageManager.getLaunchIntentForPackage(app.pkg) ?: return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
         if (!start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
         ensurePlaying(null)
@@ -120,9 +129,10 @@ internal fun CommandHandler.ensurePlaying(query: String?) {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     main.postDelayed({
         if (am.isMusicActive || needsUnlock()) return@postDelayed
+        // Hasil yang cocok dengan judul dulu (paling tepat), lalu tombol Play/Shuffle.
         val tapped = ScreenControl.available && (
-            listOf("Play", "Putar", "Shuffle", "Acak", "Play all", "Putar semua").any { ScreenControl.click(it) != null } ||
-                (query != null && ScreenControl.click(query) != null)
+            (query != null && ScreenControl.clickResult(query) != null) ||
+                listOf("Play", "Putar", "Shuffle", "Acak", "Play all", "Putar semua", "Shuffle play").any { ScreenControl.click(it) != null }
             )
         FirchBus.log(if (tapped) "Musik belum mulai: menekan Play" else "Musik belum mulai: tombol media Play")
         main.postDelayed({

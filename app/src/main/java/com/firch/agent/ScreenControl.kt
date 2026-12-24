@@ -62,6 +62,34 @@ object ScreenControl {
             .minWithOrNull(compareBy({ it.second }, { label(it.first).length }))?.first
     }
 
+    /**
+     * Hasil pencarian teratas yang cocok dengan [query] (bukan kolom cari / bar atas), lalu ditekan.
+     * Dipakai saat aplikasi musik/video hanya menampilkan hasil tanpa memutar.
+     */
+    fun clickResult(query: String): String? {
+        val svc = service() ?: return null
+        val words = norm(query).split(" ").filter { it.length > 1 }
+        if (words.isEmpty()) return null
+        val topLimit = svc.resources.displayMetrics.heightPixels * 0.18
+        val best = nodes().filter { it.isVisibleToUser && !it.isEditable }
+            .mapNotNull { n ->
+                val l = norm(label(n))
+                if (l.isEmpty()) return@mapNotNull null
+                val r = Rect().also { n.getBoundsInScreen(it) }
+                if (r.top < topLimit) return@mapNotNull null
+                val hits = words.count { l.contains(it) }
+                if (hits * 2 < words.size) null else Triple(n, hits, r.top)
+            }
+            .sortedWith(compareByDescending<Triple<AccessibilityNodeInfo, Int, Int>> { it.second }.thenBy { it.third })
+            .firstOrNull()?.first ?: return null
+        val name = label(best)
+        var c: AccessibilityNodeInfo? = best
+        while (c != null && !c.isClickable) c = c.parent
+        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return name
+        val r = Rect().also { best.getBoundsInScreen(it) }
+        return if (tap(r.exactCenterX(), r.exactCenterY())) name else null
+    }
+
     /** "klik subscribe": tekan tombolnya; jika tidak bisa diklik, ketuk tengahnya. Mengembalikan tulisan yang ditekan. */
     fun click(wanted: String): String? {
         val node = find(wanted) ?: return null
