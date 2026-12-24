@@ -180,7 +180,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             }.also { l ->
                 l.load { ok ->
                     main.post {
-                        if (ok) FirchBus.log("Deteksi \"Hello Firch\" offline siap")
+                        if (ok) FirchBus.log("Deteksi \"Firch\" offline siap")
                         // Sedang menunggu panggilan lewat Google: pindah ke offline.
                         if (ok && running && mode == Mode.WAKE) {
                             recognizer?.cancel()
@@ -506,11 +506,11 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         mode = newMode
         FirchBus.setStatus(
             when (newMode) {
-                Mode.WAKE -> "Menunggu \"Hello Firch\""
+                Mode.WAKE -> "Menunggu \"Firch\""
                 Mode.CONFIRM -> "Menunggu jawaban ya / tidak"
                 else -> if (continuing) {
                     val left = ((windowUntil - SystemClock.elapsedRealtime()) / 1000).coerceAtLeast(0)
-                    "Masih mendengarkan tanpa \"Hello Firch\" ($left dtk)"
+                    "Masih mendengarkan tanpa \"Firch\" ($left dtk)"
                 } else "Mendengarkan perintah"
             }
         )
@@ -519,7 +519,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         if (newMode == Mode.WAKE && off != null && off.ready) {
             unmuteBeep()
             if (off.start()) {
-                FirchBus.setStatus("Menunggu \"Hello Firch\" (offline)")
+                FirchBus.setStatus("Menunggu \"Firch\" (offline)")
                 return
             }
         }
@@ -842,7 +842,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_firch)
             .setContentTitle("Firch aktif")
-            .setContentText("Katakan \"Hello Firch\"")
+            .setContentText("Katakan \"Firch\"")
             .setContentIntent(openApp)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Matikan", stop).build())

@@ -18,6 +18,12 @@ object WakeWord {
 
     private val greetings = setOf("hello", "halo", "hallo", "helo", "hai", "hi", "hey", "hei", "ok", "oke", "okay")
 
+    /** Hanya nama saja ("firch", atau kata mirip seperti "first"): dipakai deteksi offline. */
+    fun isNameOnly(text: String): Boolean {
+        val words = normalize(text).split(" ").filter { it.isNotEmpty() }
+        return words.size == 1 && (words[0] in strongNames || words[0] in weakNames)
+    }
+
     fun normalize(text: String): String =
         text.lowercase().replace(Regex("[^\\p{L}\\p{N}:. ]"), " ").replace(Regex("\\s+"), " ").trim()
 

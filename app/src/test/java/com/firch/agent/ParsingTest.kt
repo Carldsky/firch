@@ -23,6 +23,9 @@ class ParsingTest {
         assertNull(WakeWord.detect("first thing", final = false))
         assertNull(WakeWord.detect("this is the first time"))
         assertNull(WakeWord.detect("good morning"))
+        assertTrue(WakeWord.isNameOnly("firch"))
+        assertTrue(WakeWord.isNameOnly("first"))
+        assertFalse(WakeWord.isNameOnly("first thing"))
     }
 
     // ---- Ya / tidak ----

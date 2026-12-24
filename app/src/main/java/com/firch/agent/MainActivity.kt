@@ -308,7 +308,7 @@ class MainActivity : Activity() {
             runCatching { startActivity(tts) }.onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         }.view)
         if (transsion) addView(row("🚀", "Auto-start & kunci di Recent apps", "Kalau Firch sering mati sendiri") { openAutostart() }.view)
-        offlineRow = row("📴", "Deteksi \"Hello Firch\" offline", "", trailing = "") { onOfflineClicked() }
+        offlineRow = row("📴", "Deteksi \"Firch\" offline", "", trailing = "") { onOfflineClicked() }
         addView(offlineRow.view)
         updateRow = row("⬇", "Pembaruan", "", trailing = "") { onUpdateClicked() }
         addView(updateRow.view)
@@ -455,7 +455,7 @@ class MainActivity : Activity() {
 
         val offOn = OfflineWake.enabled(this)
         offlineRow.subtitle.text = offlineProgress ?: when {
-            offOn -> "Aktif (eksperimen) · tanpa internet & tanpa bip. Ucapkan \"Hello Firch\""
+            offOn -> "Aktif (eksperimen) · tanpa internet & tanpa bip. Ucapkan \"Firch\""
             OfflineWake.isInstalled(this) -> "Mati · ketuk untuk menyalakan"
             else -> "Eksperimen · ketuk untuk mengunduh model (±40 MB, sekali saja)"
         }
@@ -806,7 +806,7 @@ class MainActivity : Activity() {
                 .setTitle("Deteksi offline (eksperimen)")
                 .setMessage(
                     "Firch akan mengunduh model suara gratis Vosk (±40 MB, sebaiknya pakai Wi-Fi). Setelah itu, saat menunggu " +
-                        "panggilan Firch tidak memakai internet dan tidak berbunyi bip.\n\nUcapkan \"Hello Firch\" (dengan sapaan). " +
+                        "panggilan Firch tidak memakai internet dan tidak berbunyi bip.\n\nUcapkan \"Firch\" (sapaan seperti \"Hello\" boleh dipakai, boleh juga tidak). " +
                         "Perintah setelahnya tetap dikenali Google. Kalau sering salah dengar, matikan lagi di sini."
                 )
                 .setPositiveButton("Unduh") { _, _ -> downloadOfflineModel() }

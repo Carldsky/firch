@@ -166,8 +166,8 @@ object OfflineWake {
 
         private fun handle(json: String?) {
             val text = runCatching { JSONObject(json ?: "").optString("text") }.getOrDefault("").replace("[unk]", "").trim()
-            // Hanya "Hello Firch" (sapaan + nama): kata mirip saja terlalu sering salah memicu.
-            if (text.isNotEmpty() && WakeWord.detect(text, final = false) != null) onHeard(text)
+            // "Firch" saja sudah cukup (atau "Hello Firch").
+            if (text.isNotEmpty() && (WakeWord.detect(text, final = false) != null || WakeWord.isNameOnly(text))) onHeard(text)
         }
     }
 }
