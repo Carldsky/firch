@@ -103,21 +103,36 @@ object Talk {
 
     /** "oke all done": percakapan selesai, Firch kembali menunggu dipanggil. */
     fun allDone() = pick(
-        listOf("Alright, sir. Call me if you need me.", "Got it. I'll be here, sir.", "Okay, sir. Just say Firch when you need me."),
-        listOf("Oke, panggil aja kalau perlu.", "Siap, aku standby.", "Oke, panggil Firch kalau butuh.")
+        listOf(
+            "Alright, sir. Call me if you need me.", "Got it. I'll be here, sir.", "Okay, sir. Just say Firch when you need me.",
+            "Understood. I'll be around, sir.", "Very well, sir. Standing by.", "Anytime, sir. Just call my name.",
+            "Okay. I'm here whenever you need me.", "Roger that, sir.", "Sure thing. Holler if you need anything.",
+            "All right, sir. Enjoy your day.", "Noted, sir. I'll wait for your call."
+        ),
+        listOf("Oke, panggil aja kalau perlu.", "Siap, panggil Firch kalau butuh.", "Oke, aku nunggu di sini.", "Sip, kabarin aja kalau perlu.")
     )
 
     /** Masuk standby. */
     fun standby() = pick(
-        listOf("Going to standby, sir. Say wake up Firch when you need me.", "Systems off, sir. Just say wake up Firch.",
-            "Alright, sleeping now. Wake me up when you need me, sir."),
-        listOf("Oke, aku standby. Bilang wake up Firch kalau perlu.", "Sistem mati. Bilang wake up Firch ya.")
+        listOf(
+            "Going to standby, sir. Say wake up Firch when you need me.", "Systems off, sir. Just say wake up Firch.",
+            "Alright, sleeping now. Wake me up when you need me, sir.", "Powering down, sir. Say wake up Firch to bring me back.",
+            "Entering sleep mode. Good night, sir.", "Okay, taking a nap. Wake me up anytime, sir.",
+            "Shutting down all systems, sir. I'll only answer to wake up Firch.", "Going quiet now, sir. Sweet dreams.",
+            "Standby mode on. Just say wake up Firch, sir.", "Resting now, sir. You know how to wake me."
+        ),
+        listOf("Oke, aku standby. Bilang wake up Firch kalau perlu.", "Sistem mati. Bilang wake up Firch ya.", "Oke, aku tidur dulu. Bangunin aja kalau perlu.")
     )
 
     /** Bangun dari standby. */
     fun wokeUp() = pick(
-        listOf("Systems online, sir. What can I do for you?", "I'm up, sir. All systems running.", "Good to be back, sir. What do you need?"),
-        listOf("Sistem nyala lagi. Mau apa, bos?", "Aku bangun. Semua sistem jalan.")
+        listOf(
+            "Systems online, sir. What can I do for you?", "I'm up, sir. All systems running.", "Good to be back, sir. What do you need?",
+            "Back online, sir. Ready when you are.", "Rise and shine! What's the plan, sir?", "All systems go, sir. How can I help?",
+            "I'm awake, sir. What can I do?", "Booting up... done. At your service, sir.", "Hello again, sir. Firch is fully online.",
+            "Reporting for duty, sir.", "Wide awake, sir. What do you need?"
+        ),
+        listOf("Sistem nyala lagi. Mau apa, bos?", "Aku bangun. Semua sistem jalan.", "Aku udah bangun. Ada apa, bos?")
     )
 
     /** Dipanggil lagi saat Firch masih mendengarkan. */

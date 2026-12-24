@@ -27,7 +27,9 @@ object OfflineWake {
     private val grammar = JSONArray(
         listOf(
             "hello", "hey", "hi", "okay", "firch", "first", "fierce", "birch", "perch", "fish", "fresh", "church",
-            "porch", "fitch", "fir", "fist", "wake", "up", "[unk]"
+            "porch", "fitch", "fir", "fist", "wake", "up", "rise", "and", "shine", "get",
+            "come", "back", "online", "system", "systems", "on", "turn", "power", "boot", "start", "activate", "awake",
+            "morning", "good", "[unk]"
         )
     ).toString()
 

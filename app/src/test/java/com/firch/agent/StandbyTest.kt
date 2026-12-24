@@ -24,3 +24,16 @@ class StandbyTest {
         assertFalse(Standby.isCommand("play sleep music"))
     }
 }
+
+class StandbyVocabTest {
+    @Test fun more() {
+        assertTrue(Standby.isCommand("take a nap firch"))
+        assertTrue(Standby.isCommand("okay shut down"))
+        assertTrue(Standby.isCommand("bobo dulu"))
+        assertFalse(Standby.isCommand("switch off the flashlight"))
+        assertTrue(WakeWord.isWakeUp("rise and shine firch"))
+        assertTrue(WakeWord.isWakeUp("firch come back"))
+        assertTrue(WakeWord.isWakeUp("good morning firch"))
+        assertFalse(WakeWord.isWakeUp("good morning"))
+    }
+}

@@ -321,7 +321,7 @@ class CommandHandler(internal val context: Context) {
         val sum = Calc.evaluate(text)
         return when {
             // "you can sleep Firch", "turn off system": standby, hanya bangun dengan "wake up Firch".
-            Standby.isCommand(text) || Standby.isCommand(raw) -> {
+            routine == null && (Standby.isCommand(text) || Standby.isCommand(raw)) -> {
                 Standby.set(context, true)
                 Reply(Talk.standby(), endConversation = true)
             }
@@ -442,7 +442,15 @@ class CommandHandler(internal val context: Context) {
         "all done", "all good", "we re done", "were done", "i m done", "im done", "i am done", "that s it", "thats it",
         "that will be all", "that ll be all", "finished", "all finished", "done for now", "nothing more", "no more",
         "udahan", "beres", "sudah selesai", "udah selesai", "udah beres", "udah cukup", "cukup itu aja", "segitu aja",
-        "that s all for now", "thats all for now", "good night", "you can rest", "dismissed", "over and out"
+        "that s all for now", "thats all for now", "dismissed", "over and out",
+        "that s everything", "thats everything", "that s enough", "thats enough", "enough for now", "all set", "i m all set",
+        "im all set", "we re good", "were good", "we re all good", "we re all set", "nothing else sir", "no that s all",
+        "no thats all", "that s all i need", "that s all i needed", "that s it for now", "thats it for now", "that ll do",
+        "that will do", "you may go", "carry on", "as you were", "never mind that s all", "i m finished", "all done here",
+        "mission complete", "job done", "done here", "good job", "nice work", "great job",
+        "udah ah", "dah", "dah itu aja", "udah gitu aja", "gitu aja", "itu doang", "udah dulu", "selesai dulu", "cukup sekian",
+        "sekian", "sampai sini dulu", "sampai di sini", "ya udah", "yaudah", "udah kok", "udah beres semua", "cukup dulu",
+        "udah ya", "segitu dulu", "itu aja dulu", "beres semua"
     )
 
     private val endLead = setOf("ok", "oke", "okay", "okey", "okei", "alright", "allright", "right", "yeah", "ya", "yep",

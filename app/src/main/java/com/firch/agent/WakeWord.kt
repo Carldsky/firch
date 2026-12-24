@@ -36,7 +36,14 @@ object WakeWord {
         "hello hello", "hey hey", "yo yo", "p", "pe", "woi firch", "oke", "ok", "okay"
     )
 
-    private val wakeUps = listOf("wake up", "wakeup", "wake", "bangun", "bangunlah", "woke up", "awake")
+    private val wakeUps = listOf(
+        "wake up", "wakeup", "wake", "woke up", "awake", "waking", "rise and shine", "rise", "get up", "come back",
+        "come online", "online", "back online", "system on", "systems on", "turn on system", "turn on the system",
+        "turn on systems", "power up", "power on", "boot up", "start up", "startup", "activate", "time to work",
+        "back to work", "i need you", "are you awake", "you awake", "good morning", "morning",
+        "bangun", "bangunlah", "ayo bangun", "bangun dong", "melek", "nyala", "nyalakan sistem", "hidupkan sistem",
+        "sistem nyala", "aktifkan", "aktif", "kerja lagi", "ayo kerja", "pagi"
+    )
 
     /** "wake up Firch", "Firch wake up", "bangun Firch": satu-satunya panggilan saat standby. */
     fun isWakeUp(text: String): Boolean {
