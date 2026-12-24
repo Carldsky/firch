@@ -308,7 +308,8 @@ class CommandHandler(internal val context: Context) {
         if (text != raw) FirchBus.log("Dipahami: $text")
         val words = text.split(" ")
         val chat = SmallTalk.reply(text)
-        val fix = if (text in endPhrases) null else correction(text)
+        val ending = isEnding(text)
+        val fix = if (ending) null else correction(text)
         fun has(vararg keys: String) = keys.any { k -> if (k.contains(" ")) text.contains(k) else k in words }
 
         val routine = Routines.match(context, text)
@@ -319,6 +320,8 @@ class CommandHandler(internal val context: Context) {
         val dateAnswer = DateMath.parse(text, Calendar.getInstance())
         val sum = Calc.evaluate(text)
         return when {
+            // "oke all done", "that's all sir", "udah itu aja": selesai, kembali menunggu dipanggil.
+            ending && words.size > 1 -> Reply(Talk.allDone(), endConversation = true)
             // "ulangi", "sekali lagi": perintah terakhir; "apa tadi?": kalimat terakhir Firch.
             text in repeatCommandPhrases -> repeatLast()
             text in repeatSpeechPhrases -> repeatSpeech()
@@ -359,7 +362,7 @@ class CommandHandler(internal val context: Context) {
             has(*quietOnKeys) -> quietOn(text)
             has("berhenti", "tidur", "goodbye", "matikan firch", "stop listening", "selamat tinggal") ->
                 ask(t("Shall I go to sleep, sir?", "Aku istirahat dulu?")) { Reply(t("Goodbye sir.", "Dadah, bos."), stop = true) }
-            text in endPhrases -> Reply(t("Alright, sir. Call me if you need me.", "Oke, panggil aja kalau perlu."), endConversation = true)
+            ending -> Reply(Talk.allDone(), endConversation = true)
             fix != null -> fix
             has("terima kasih", "makasih", "thanks", "thank you") -> Reply(Talk.thanks())
             has("siapa kamu", "who are you") -> Reply(t("I am Firch, your personal assistant.", "Aku Firch, asisten pribadimu."))
@@ -430,8 +433,25 @@ class CommandHandler(internal val context: Context) {
     internal val endPhrases = setOf(
         "no", "nope", "nothing", "that s all", "thats all", "that is all", "no thanks", "nothing else", "i m good",
         "im good", "udah", "sudah", "udah itu aja", "itu aja", "itu saja", "cukup", "gak ada", "nggak ada", "tidak ada",
-        "enggak", "gak", "nggak", "tidak", "bye", "dadah", "see you", "later", "nanti aja", "done", "selesai"
+        "enggak", "gak", "nggak", "tidak", "bye", "dadah", "see you", "later", "nanti aja", "done", "selesai",
+        "all done", "all good", "we re done", "were done", "i m done", "im done", "i am done", "that s it", "thats it",
+        "that will be all", "that ll be all", "finished", "all finished", "done for now", "nothing more", "no more",
+        "udahan", "beres", "sudah selesai", "udah selesai", "udah beres", "udah cukup", "cukup itu aja", "segitu aja",
+        "that s all for now", "thats all for now", "good night", "you can rest", "dismissed", "over and out"
     )
+
+    private val endLead = setOf("ok", "oke", "okay", "okey", "okei", "alright", "allright", "right", "yeah", "ya", "yep",
+        "sip", "oh", "well", "so", "firch", "thanks", "thank", "you", "makasih", "nah", "yup", "great", "cool", "perfect", "nice")
+    private val endTail = setOf("sir", "firch", "thanks", "thank", "you", "bro", "ya", "deh", "dulu", "dong", "now", "for",
+        "makasih", "buddy", "man", "kak", "bang")
+
+    /** Seluruh kalimat berarti "sudah selesai": "oke all done", "that's all sir thanks", "udah itu aja deh". */
+    internal fun isEnding(text: String): Boolean {
+        if (text in endPhrases) return true
+        val w = text.split(" ").filter { it.isNotEmpty() }
+        val core = w.dropWhile { it in endLead }.dropLastWhile { it in endTail }.joinToString(" ")
+        return core.isNotEmpty() && core in endPhrases && core !in setOf("no", "nope", "gak", "nggak", "tidak", "enggak", "later")
+    }
 
     internal val openVerbs = setOf("buka", "bukain", "bukakan", "open", "jalankan", "launch")
 

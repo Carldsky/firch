@@ -101,6 +101,12 @@ object Talk {
         listOf("Sama-sama, bos.", "Kapan aja.", "Dengan senang hati.", "Senang bisa bantu.", "Santai aja.")
     )
 
+    /** "oke all done": percakapan selesai, Firch kembali menunggu dipanggil. */
+    fun allDone() = pick(
+        listOf("Alright, sir. Call me if you need me.", "Got it. I'll be here, sir.", "Okay, sir. Just say Firch when you need me."),
+        listOf("Oke, panggil aja kalau perlu.", "Siap, aku standby.", "Oke, panggil Firch kalau butuh.")
+    )
+
     /** Dipanggil lagi saat Firch masih mendengarkan. */
     fun stillHere() = pick(
         listOf("Yes, sir?", "I'm listening.", "Yes?", "Right here, sir."),
