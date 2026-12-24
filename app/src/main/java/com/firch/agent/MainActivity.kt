@@ -69,6 +69,8 @@ class MainActivity : Activity() {
     private lateinit var quietRow: Ui.Row
     private lateinit var updateRow: Ui.Row
     private lateinit var offlineRow: Ui.Row
+    private lateinit var brainRow: Ui.Row
+    private var brainProgress: String? = null
     private lateinit var learnedRow: Ui.Row
     private lateinit var missesRow: Ui.Row
     private var offlineProgress: String? = null
@@ -287,6 +289,8 @@ class MainActivity : Activity() {
         addView(row("⚡", "Rutinitas", "Satu kalimat, banyak aksi: \"mode tidur\", \"aku berangkat\", …") {
             startActivity(Intent(this@MainActivity, RoutinesActivity::class.java))
         }.view)
+        brainRow = row("🤖", "Otak AI offline", "", trailing = "") { onBrainClicked() }
+        addView(brainRow.view)
         learnedRow = row("🧠", "Yang dipelajari Firch", "") { showLearned() }
         addView(learnedRow.view)
         missesRow = row("❓", "Kalimat yang belum dipahami", "") { showMisses() }
@@ -334,6 +338,7 @@ class MainActivity : Activity() {
             "Siapa itu BJ Habibie? (Wikipedia)",
             "Terlalu terang / lebih keras lagi",
             "Ulangi / sekali lagi",
+            "Aku bosen nih / kenapa langit biru? (otak AI)",
             "Remind me to call mom in 10 minutes",
             "What time is it?"
         )
@@ -431,6 +436,17 @@ class MainActivity : Activity() {
         learnedRow.subtitle.text = if (learned == 0) "Belum ada. Firch belajar sendiri saat kamu memperbaiki perintah"
         else "$learned kata/kalimat · ketuk untuk melihat atau menghapus"
         learnedRow.subtitle.visibility = View.VISIBLE
+
+        val brainOn = Brain.enabled(this)
+        val brainSize = Brain.installed(this)
+        brainRow.subtitle.text = brainProgress ?: when {
+            brainOn -> "Aktif · ${brainSize!!.label}. Firch berpikir sendiri saat perintah tidak dikenali"
+            brainSize != null -> "Terpasang tapi mati · ketuk untuk menyalakan"
+            else -> "Firch jadi AI sendiri: ngobrol & paham kalimat bebas. Gratis, tanpa internet setelah diunduh"
+        }
+        brainRow.subtitle.visibility = View.VISIBLE
+        brainRow.trailing.text = if (brainOn) "ON" else "OFF"
+        brainRow.trailing.setTextColor(if (brainOn) Ui.GOOD else Ui.MUTED)
 
         val missed = Misses.all(this).size
         missesRow.subtitle.text = if (missed == 0) "Belum ada. Yang gagal dipahami Firch muncul di sini"
@@ -635,6 +651,83 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Tutup", null)
             .show()
+    }
+
+    // ---- Otak AI offline ----
+
+    private fun onBrainClicked() {
+        if (brainProgress != null) return
+        when {
+            Brain.enabled(this) -> android.app.AlertDialog.Builder(this)
+                .setTitle("Otak AI offline")
+                .setMessage("Model: ${Brain.installed(this)!!.label}")
+                .setPositiveButton("Matikan") { _, _ ->
+                    Brain.setOn(this, false)
+                    Thread { Brain.unload() }.start()
+                    toast("Otak AI dimatikan")
+                    render()
+                }
+                .setNeutralButton("Ganti model") { _, _ -> chooseBrain() }
+                .setNegativeButton("Hapus model") { _, _ ->
+                    Thread { Brain.remove(this) }.start()
+                    toast("Model AI dihapus")
+                    root.postDelayed({ render() }, 300)
+                }
+                .show()
+            Brain.installed(this) != null -> {
+                Brain.setOn(this, true)
+                toast("Otak AI dinyalakan")
+                render()
+            }
+            else -> chooseBrain()
+        }
+    }
+
+    private fun chooseBrain() {
+        val sizes = Brain.Size.values()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Pilih otak AI (sekali unduh, pakai Wi-Fi)")
+            .setItems(sizes.map { it.label }.toTypedArray()) { _, which -> confirmBrain(sizes[which]) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun confirmBrain(size: Brain.Size) {
+        android.app.AlertDialog.Builder(this)
+            .setTitle(size.label)
+            .setMessage(
+                "Firch akan mengunduh model bahasa Qwen2.5 (gratis, lisensi Apache 2.0) sekitar ${size.approxMb} MB. " +
+                    "Setelah itu AI berjalan langsung di HP: tanpa internet, tanpa layanan AI berbayar.\n\n" +
+                    "• Perintah biasa tetap dikerjakan cepat seperti sekarang.\n" +
+                    "• Kalau kalimatmu tidak dikenali, Firch berpikir sendiri (beberapa detik): memilih perintah yang cocok atau menjawab/ngobrol.\n" +
+                    "• Yang berhasil dipahami AI ikut dipelajari, jadi lain kali lebih cepat.\n\n" +
+                    "\"Cepat\" lebih ringan; \"Pintar\" lebih paham tapi lebih lambat dan butuh RAM lebih besar. " +
+                    "Kalau unduhan terputus, ketuk lagi untuk melanjutkan."
+            )
+            .setPositiveButton("Unduh") { _, _ -> downloadBrain(size) }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun downloadBrain(size: Brain.Size) {
+        brainProgress = "Mengunduh…"
+        render()
+        Thread {
+            val result = runCatching {
+                Brain.download(this, size) { pct ->
+                    runOnUiThread {
+                        brainProgress = if (pct >= 0) "Mengunduh… $pct% (jangan tutup Firch)" else "Mengunduh…"
+                        render()
+                    }
+                }
+            }
+            runOnUiThread {
+                brainProgress = null
+                result.onSuccess { toast("Otak AI terpasang dan aktif") }
+                    .onFailure { toast("Gagal mengunduh: ${it.message}") }
+                render()
+            }
+        }.start()
     }
 
     // ---- Kalimat yang belum dipahami ----

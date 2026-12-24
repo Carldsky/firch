@@ -101,6 +101,11 @@ object Talk {
         listOf("Sama-sama, bos.", "Kapan aja.", "Dengan senang hati.", "Senang bisa bantu.", "Santai aja.")
     )
 
+    fun thinking() = pick(
+        listOf("Hmm, let me think.", "Let me think.", "One moment.", "Hmm."),
+        listOf("Hmm, sebentar.", "Aku pikir dulu.", "Sebentar ya.", "Hmm.")
+    )
+
     fun dontKnow() = pick(
         listOf(
             "Sorry sir, I don't know how to do that yet.",

@@ -136,3 +136,26 @@ internal fun CommandHandler.relativeVolumeReply(dir: Int): Reply {
     repeat(2) { am.adjustStreamVolume(stream, adjust, 0) }
     return Reply(if (dir > 0) t("Louder.", "Lebih keras.") else t("Quieter.", "Lebih pelan."))
 }
+
+// ---- Otak AI (offline) ----
+
+/** Hasil berpikir AI: jalankan perintah yang dipilihnya, atau ucapkan jawabannya. */
+internal fun CommandHandler.fromBrain(said: String, thought: Brain.Thought?): Reply {
+    if (thought == null) return Reply(Talk.dontKnow(), understood = false)
+    thought.command?.let { cmd ->
+        FirchBus.log("AI memilih perintah: $cmd")
+        deferred = null
+        val r = handle(Slang.apply(cmd))
+        if (r != null && r.missed == null && r.understood) {
+            // Lain kali kalimat ini dikenali tanpa AI (masih ditanyakan dulu sampai kamu benarkan).
+            val key = Phrases.simplify(said)
+            if (key.isNotBlank() && key != cmd) Learned.learn(context, key, cmd)
+            Misses.remove(context, key)
+            lastCommand = cmd
+            return finish(r)
+        }
+        return r?.let { finish(it) } ?: Reply(Talk.dontKnow(), understood = false)
+    }
+    Misses.remove(context, Phrases.simplify(said))
+    return Reply(thought.answer ?: Talk.dontKnow(), aiChat = true)
+}

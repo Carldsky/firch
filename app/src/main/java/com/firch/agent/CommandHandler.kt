@@ -40,7 +40,9 @@ data class Reply(
     val afterUnlock: Intent? = null,
     val speechAfterUnlock: String = "",
     /** Diisi jika yang dicari tidak ketemu (nama kontak/aplikasi/tombol): bahan Firch belajar dari perbaikanmu. */
-    val missed: String? = null
+    val missed: String? = null,
+    /** Jawaban dari otak AI: percakapan berikutnya juga dijawab AI. */
+    val aiChat: Boolean = false
 )
 
 /**

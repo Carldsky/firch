@@ -231,6 +231,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         }
         mode = Mode.IDLE
         main.removeCallbacksAndMessages(null)
+        Thread { Brain.unload() }.start()
         unmuteBeep()
         recognizer?.destroy()
         recognizer = null
@@ -467,7 +468,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private var modeListener: Any? = null
 
     private fun listen(newMode: Mode) {
-        if (!running) return
+        if (!running || thinking) return
         if (inCall()) {
             // Tunggu sampai telepon selesai, lalu kembali menunggu panggilan "Firch".
             recognizer?.cancel()
@@ -658,6 +659,13 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         } else {
             FirchBus.log((if (wasContinuing) "Lanjut: " else "Perintah: ") + texts.first())
             val reply = commands.execute(texts)
+            // Aturan biasa tidak paham: tanya otak AI (offline), kecuali saat obrolan lain di sekitar (diam saja).
+            val sentence = texts.first().trim()
+            if (!reply.understood && Brain.enabled(this) && sentence.split(" ").size >= 2 && (!wasContinuing || aiTalking)) {
+                think(sentence)
+                return
+            }
+            aiTalking = false
             when {
                 reply.understood || !wasContinuing -> respond(reply)
                 // Tidak paham saat percakapan berlanjut: minta ulang sekali, lalu diam.
@@ -672,6 +680,39 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 else -> listen(Mode.WAKE)
             }
         }
+    }
+
+    /** Percakapan sedang dengan otak AI: kalimat berikutnya yang tidak dipahami aturan juga dijawab AI. */
+    private var aiTalking = false
+    private var thinking = false
+
+    private fun think(sentence: String) {
+        thinking = true
+        FirchBus.setStatus("Berpikir…")
+        var waited = false
+        var result: Reply? = null
+        var delivered = false
+        fun deliver(r: Reply) {
+            if (delivered || !running) return
+            delivered = true
+            thinking = false
+            aiTalking = r.aiChat
+            respond(r)
+        }
+        say(Talk.thinking()) {
+            waited = true
+            mode = Mode.SPEAKING
+            FirchBus.setStatus("Berpikir…")
+            result?.let { deliver(it) }
+        }
+        Brain.think(this, sentence) { thought ->
+            main.post {
+                val r = commands.fromBrain(sentence, thought)
+                if (waited) deliver(r) else result = r
+            }
+        }
+        // Model terlalu lama: jangan biarkan Firch menggantung.
+        main.postDelayed({ if (!delivered) deliver(Reply(Talk.dontKnow(), understood = false)) }, 45_000)
     }
 
     private fun respond(reply: Reply) {
