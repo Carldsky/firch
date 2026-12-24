@@ -334,6 +334,8 @@ class CommandHandler(internal val context: Context) {
             // Timer & stopwatch: "timer 10 menit", "sisa timer?", "mulai stopwatch", "stopwatch berapa?"
             isStopwatchCommand(text) -> stopwatch(text)
             isTimerCommand(text) -> timer(text)
+            // "abis ini putar separuh aku", "play shape of you next"
+            queueQuery(text) != null -> queueSong(queueQuery(text)!!)
             // "lagu apa ini?", "siapa penyanyinya?"
             has(*nowPlayingKeys) -> nowPlaying()
             // "tekan yang kedua", "buka nomor 3", "play the first one"
@@ -364,6 +366,10 @@ class CommandHandler(internal val context: Context) {
             has("senter", "flashlight", "flash", "torch") -> torch(words)
             bright != null -> brightness(bright)
             louder != 0 && words.first() !in messageStarts -> relativeVolumeReply(louder)
+            // "kotaku medan"; "besok hujan gak?", "cuaca di bandung"
+            Weather.homeCity(text) != null -> setHomeCity(Weather.homeCity(text)!!)
+            Weather.isQuestion(words) && words.first() !in messageStarts && words.first() !in playVerbs &&
+                !text.startsWith("apa itu") && !text.startsWith("what is") -> weather(text)
             // "berapa hari lagi tanggal 17 agustus", "hari apa natal", "tanggal berapa 30 hari lagi"
             dateAnswer != null -> dateMath(dateAnswer)
             has("alarm") && (torchOff(words) || has("stop", "hentikan", "dismiss", "batalkan", "cancel")) -> dismissAlarm()

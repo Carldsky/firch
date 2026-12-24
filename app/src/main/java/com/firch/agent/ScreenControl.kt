@@ -67,11 +67,54 @@ object ScreenControl {
      * Dipakai saat aplikasi musik/video hanya menampilkan hasil tanpa memutar.
      */
     fun clickResult(query: String): String? {
+        val best = bestResult(query) ?: return null
+        val name = label(best)
+        var c: AccessibilityNodeInfo? = best
+        while (c != null && !c.isClickable) c = c.parent
+        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return name
+        val r = Rect().also { best.getBoundsInScreen(it) }
+        return if (tap(r.exactCenterX(), r.exactCenterY())) name else null
+    }
+
+    private val moreLabels = Regex("(more|lainnya|menu|opsi|options|tindakan|action)", RegexOption.IGNORE_CASE)
+    private val queueLabels = listOf(
+        "Play next", "Putar berikutnya", "Putar selanjutnya", "Putar setelahnya", "Add to queue", "Tambahkan ke antrean",
+        "Tambahkan ke antrian", "Tambah ke antrean", "Tambah ke antrian", "Antrekan", "Enqueue", "Queue"
+    )
+
+    /**
+     * Hasil pencarian yang cocok dengan [query] dimasukkan ke antrean: tombol "⋮" di barisnya (atau tekan lama),
+     * lalu "Play next" / "Add to queue". [done] menerima teks menu yang ditekan, atau null jika gagal.
+     */
+    fun queueResult(query: String, done: (String?) -> Unit) {
+        val best = bestResult(query) ?: return done(null)
+        var row: AccessibilityNodeInfo? = best
+        while (row != null && !row.isClickable) row = row.parent
+        val rowBounds = Rect().also { (row ?: best).getBoundsInScreen(it) }
+        val more = nodes().firstOrNull { n ->
+            n.isVisibleToUser && (n.isClickable || n.parent?.isClickable == true) &&
+                moreLabels.containsMatchIn(n.contentDescription?.toString() ?: "") &&
+                Rect().also { n.getBoundsInScreen(it) }.let { it.centerY() in rowBounds.top..rowBounds.bottom }
+        }
+        val opened = when {
+            more != null -> (if (more.isClickable) more else more.parent).performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            row != null -> row.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
+            else -> false
+        }
+        if (!opened) return done(null)
+        main.postDelayed({
+            val hit = queueLabels.firstOrNull { l -> nodes().any { it.isVisibleToUser && norm(label(it)) == norm(l) } }
+            done(hit?.let { click(it) })
+        }, 1000)
+    }
+
+    /** Hasil yang paling cocok dengan [query] di isi layar (di bawah kolom cari), atau null. */
+    private fun bestResult(query: String): AccessibilityNodeInfo? {
         val svc = service() ?: return null
         val words = norm(query).split(" ").filter { it.length > 1 }
         if (words.isEmpty()) return null
         val topLimit = svc.resources.displayMetrics.heightPixels * 0.18
-        val best = nodes().filter { it.isVisibleToUser && !it.isEditable }
+        return nodes().filter { it.isVisibleToUser && !it.isEditable }
             .mapNotNull { n ->
                 val l = norm(label(n))
                 if (l.isEmpty()) return@mapNotNull null
@@ -81,13 +124,7 @@ object ScreenControl {
                 if (hits * 2 < words.size) null else Triple(n, hits, r.top)
             }
             .sortedWith(compareByDescending<Triple<AccessibilityNodeInfo, Int, Int>> { it.second }.thenBy { it.third })
-            .firstOrNull()?.first ?: return null
-        val name = label(best)
-        var c: AccessibilityNodeInfo? = best
-        while (c != null && !c.isClickable) c = c.parent
-        if (c != null && c.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return name
-        val r = Rect().also { best.getBoundsInScreen(it) }
-        return if (tap(r.exactCenterX(), r.exactCenterY())) name else null
+            .firstOrNull()?.first
     }
 
     /**

@@ -79,6 +79,7 @@ class MainActivity : Activity() {
     private lateinit var announceRow: Ui.Row
     private lateinit var quietRow: Ui.Row
     private lateinit var updateRow: Ui.Row
+    private lateinit var sleepRow: Ui.Row
     private lateinit var offlineRow: Ui.Row
     private lateinit var brainRow: Ui.Row
     private var brainProgress: String? = null
@@ -382,9 +383,10 @@ class MainActivity : Activity() {
 
         val voice = row("🗣", "Suara Firch", "Pilih suara yang lebih natural", tint = Ui.ACCENT2) { openVoiceSettings() }
         offlineRow = row("📴", "Deteksi \"Firch\" offline", "", switch = true) { onOfflineClicked() }
+        sleepRow = row("😴", "Jam tidur Firch", "", switch = true, tint = Ui.ACCENT2) { chooseSleep() }
         val hearing = card("Suara & deteksi").apply {
-            if (transsion) rows(voice, offlineRow, row("🚀", "Auto-start & kunci di Recent apps", "Kalau Firch sering mati sendiri", tint = Ui.WARN) { openAutostart() })
-            else rows(voice, offlineRow)
+            if (transsion) rows(voice, offlineRow, sleepRow, row("🚀", "Auto-start & kunci di Recent apps", "Kalau Firch sering mati sendiri", tint = Ui.WARN) { openAutostart() })
+            else rows(voice, offlineRow, sleepRow)
         }
 
         val routines = row("⚡", "Rutinitas", "Satu kalimat, banyak aksi: \"mode tidur\", \"aku berangkat\", …", tint = Ui.WARN) {
@@ -400,8 +402,8 @@ class MainActivity : Activity() {
         val groups = linkedMapOf(
             "📱 Aplikasi & layar" to listOf("Firch, buka WhatsApp", "Close it", "Klik subscribe", "Scroll ke bawah", "Tekan yang kedua", "Ke paling atas", "Ketik halo", "Aku harus ngapain?", "Baca layar"),
             "💬 Pesan & telepon" to listOf("Telpon sayang di WA", "Buka chat sayang", "Kirim pesan aku kangen", "Ada pesan dari sayang?"),
-            "🎵 Musik" to listOf("Putar lagu Tulus di Spotify", "Play music", "Lagu apa ini?", "Next", "Lebih keras lagi", "Pause"),
-            "⏰ Waktu" to listOf("Ingatkan aku minum obat jam 8", "Alarm jam 6 pagi", "Timer 10 menit", "Mulai stopwatch", "Jangan ganggu sejam", "Berapa hari lagi 17 Agustus?"),
+            "🎵 Musik" to listOf("Putar lagu Tulus di Spotify", "Play music", "Lagu apa ini?", "Abis ini putar Noah", "Next", "Lebih keras lagi", "Pause"),
+            "⏰ Waktu" to listOf("Ingatkan aku minum obat jam 8", "Alarm jam 6 pagi", "Timer 10 menit", "Mulai stopwatch", "Besok hujan gak?", "Jangan ganggu sejam", "Berapa hari lagi 17 Agustus?"),
             "✨ Tanya" to listOf("Berapa 25 persen dari 80 ribu?", "Siapa itu BJ Habibie?", "Aku bosen nih", "Ulangi"),
             "🔦 HP" to listOf("Nyalakan senter", "Matikan senter", "Terlalu terang", "Kunci HP", "Firch, di mana kamu?")
         )
@@ -528,6 +530,15 @@ class MainActivity : Activity() {
         quietRow.subtitle.text = if (quiet) "Aktif sampai $quietUntil · ketuk untuk matikan" else "Mati · ketuk untuk 1 jam"
         quietRow.subtitle.visibility = View.VISIBLE
         quietRow.setOn(quiet)
+        val sleepOn = SleepHours.enabled(this)
+        val span = "${SleepHours.clock(SleepHours.from(this))}–${SleepHours.clock(SleepHours.to(this))}"
+        sleepRow.subtitle.text = when {
+            SleepHours.active(this) -> "Sedang tidur ($span) · ketuk untuk bangunkan"
+            sleepOn -> "$span · berhenti mendengarkan, hemat baterai"
+            else -> "Mati · ketuk untuk atur"
+        }
+        sleepRow.subtitle.visibility = View.VISIBLE
+        sleepRow.setOn(sleepOn)
 
         val learned = Learned.phrases(this).size + Learned.aliases(this).size
         learnedRow.subtitle.text = if (learned == 0) "Belum ada. Firch belajar sendiri saat kamu memperbaiki perintah"
@@ -615,6 +626,41 @@ class MainActivity : Activity() {
                 render()
             }
             .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun recheckSleep() {
+        if (FirchService.running) runCatching {
+            startService(Intent(this, FirchService::class.java).setAction(FirchService.ACTION_RECHECK_SLEEP))
+        }
+        render()
+    }
+
+    /** Jam tidur: nyalakan/matikan, ubah jam mulai & selesai, atau bangunkan Firch untuk malam ini. */
+    private fun chooseSleep() {
+        val on = SleepHours.enabled(this)
+        val from = SleepHours.from(this)
+        val to = SleepHours.to(this)
+        val items = mutableListOf(
+            if (on) "Matikan jam tidur" else "Nyalakan jam tidur",
+            "Mulai tidur: ${SleepHours.clock(from)}",
+            "Bangun: ${SleepHours.clock(to)}"
+        )
+        if (SleepHours.active(this)) items += "Bangunkan Firch sekarang"
+        dialog().setTitle("Jam tidur Firch")
+            .setItems(items.toTypedArray()) { _, i ->
+                when (i) {
+                    0 -> { SleepHours.setEnabled(this, !on); recheckSleep() }
+                    1 -> android.app.TimePickerDialog(this, android.R.style.Theme_DeviceDefault_Dialog_Alert, { _, h, m ->
+                        SleepHours.setFrom(this, h * 60 + m); recheckSleep()
+                    }, from / 60, from % 60, true).show()
+                    2 -> android.app.TimePickerDialog(this, android.R.style.Theme_DeviceDefault_Dialog_Alert, { _, h, m ->
+                        SleepHours.setTo(this, h * 60 + m); recheckSleep()
+                    }, to / 60, to % 60, true).show()
+                    3 -> { SleepHours.wakeNow(this); recheckSleep() }
+                }
+            }
+            .setNegativeButton("Tutup", null)
             .show()
     }
 

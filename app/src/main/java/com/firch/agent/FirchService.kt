@@ -36,6 +36,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     companion object {
         const val ACTION_STOP = "com.firch.agent.STOP"
+        /** Jam tidur diubah di aplikasi: cek ulang apakah Firch harus tidur / bangun. */
+        const val ACTION_RECHECK_SLEEP = "com.firch.agent.RECHECK_SLEEP"
         const val ACTION_SAY = "com.firch.agent.SAY"
         const val EXTRA_TEXT = "text"
         /** Bahasa suara untuk ACTION_SAY (true = Indonesia). */
@@ -205,6 +207,10 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) stopSelf()
+        if (intent?.action == ACTION_RECHECK_SLEEP && mode == Mode.WAKE) {
+            recognizer?.cancel()
+            listen(Mode.WAKE)
+        }
         // Kalimat dari layar sidik jari, mis. "Opening WhatsApp." setelah HP dibuka.
         if (intent?.action == ACTION_SAY && mode != Mode.IDLE && !inCall()) {
             val text = intent.getStringExtra(EXTRA_TEXT)
@@ -352,6 +358,9 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
 
     private var pausedForCall = false
+    private var sleeping = false
+    private val sleepCheck = Runnable { if (running && sleeping && mode == Mode.WAKE) listen(Mode.WAKE) }
+
 
     // ---- Telepon masuk: "Sayang is calling. Answer it?" ----
 
@@ -390,7 +399,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         getSystemService(TelephonyManager::class.java)?.let { runCatching { it.callState == TelephonyManager.CALL_STATE_RINGING }.getOrNull() } ?: false
 
     private fun announceCall(who: String?, whatsapp: Boolean, video: Boolean) {
-        if (mode == Mode.IDLE || Prefs.isQuiet(this) || FindPhone.active) return
+        if (mode == Mode.IDLE || Prefs.silent(this) || FindPhone.active) return
         callAnnounced = true
         callPrompt = true
         // Pelankan nada dering supaya pertanyaan Firch dan jawabanmu terdengar.
@@ -476,7 +485,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     /** Info otomatis: hanya saat Firch sedang santai menunggu, tidak telepon, dan tidak mode jangan ganggu. */
     private fun notice(text: String, onSaid: () -> Unit) {
-        if (mode != Mode.WAKE || inCall() || Prefs.isQuiet(this) || FindPhone.active) return
+        if (mode != Mode.WAKE || inCall() || Prefs.silent(this) || FindPhone.active) return
         onSaid()
         recognizer?.cancel()
         say(text) { listen(Mode.WAKE) }
@@ -522,6 +531,25 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             FirchBus.setStatus("Dijeda: sedang telepon")
             main.postDelayed({ if (running && pausedForCall) listen(Mode.WAKE) }, 2000)
             return
+        }
+        // Jam tidur Firch: mikrofon dilepas, dicek lagi tiap menit.
+        if (newMode == Mode.WAKE && SleepHours.active(this)) {
+            recognizer?.cancel()
+            offline?.stop()
+            unmuteBeep()
+            if (!sleeping) FirchBus.log("Jam tidur Firch: berhenti mendengarkan sampai ${SleepHours.clock(SleepHours.to(this))}")
+            sleeping = true
+            mode = Mode.WAKE
+            continuing = false
+            FirchBus.setStatus("Tidur sampai ${SleepHours.clock(SleepHours.to(this))}")
+            main.removeCallbacks(sleepCheck)
+            main.postDelayed(sleepCheck, 60_000)
+            return
+        }
+        if (sleeping) {
+            sleeping = false
+            main.removeCallbacks(sleepCheck)
+            FirchBus.log("Jam tidur selesai: Firch mendengarkan lagi")
         }
         if (pausedForCall) {
             pausedForCall = false

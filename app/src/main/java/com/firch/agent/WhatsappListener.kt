@@ -96,7 +96,7 @@ class WhatsappListener : NotificationListenerService() {
         if (mode == Mode.SELECTED && !isSelected(sender)) return
         // Disimpan dulu: kalau tidak bisa dibacakan sekarang, nanti bisa ditanya "ada pesan dari …?".
         Inbox.add(this, sender, text)
-        if (Prefs.isQuiet(this)) {
+        if (Prefs.silent(this)) {
             FirchBus.log("Pesan WA dari $sender (mode jangan ganggu, tidak dibacakan)")
             return
         }
@@ -122,7 +122,7 @@ class WhatsappListener : NotificationListenerService() {
         declineAction = actions.firstOrNull { declineTitles.containsMatchIn(it.title ?: "") }?.actionIntent
         val caller = sbn.notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val video = sbn.notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.contains("video", true) == true
-        if (!FirchService.running || Prefs.isQuiet(this)) return
+        if (!FirchService.running || Prefs.silent(this)) return
         startService(
             Intent(this, FirchService::class.java).setAction(FirchService.ACTION_ANNOUNCE_CALL)
                 .putExtra(FirchService.EXTRA_SENDER, caller.ifEmpty { "Someone" })

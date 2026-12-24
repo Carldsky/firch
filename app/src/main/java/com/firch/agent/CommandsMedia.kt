@@ -238,3 +238,59 @@ internal fun CommandHandler.nowPlaying(): Reply {
         }
     )
 }
+
+// ---- Antrean: "abis ini putar separuh aku", "play shape of you next", "tambahkan noah ke antrean" ----
+
+private val queuePatterns = listOf(
+    Regex("^(?:abis|habis|setelah|sesudah|nanti|terus) ini (?:putar|putarkan|puter|puterin|play|setel|setelin|mainkan)?\\s*(?:lagu|lagunya)?\\s*(.+)$"),
+    Regex("^(?:putar|putarkan|play|setel) (?:lagu )?(.+?) (?:abis ini|habis ini|setelah ini|sesudah ini|next|berikutnya|selanjutnya)$"),
+    Regex("^(?:add|put) (.+?) (?:to|in|on) (?:the |my )?queue$"),
+    Regex("^queue (?:up )?(.+)$"),
+    Regex("^(?:tambahkan|tambahin|tambah|masukkan|masukin|taruh) (?:lagu )?(.+?) (?:ke|di) (?:antrean|antrian|queue)(?: lagu)?$"),
+    Regex("^(?:antrekan|antriin|antreankan) (?:lagu )?(.+)$")
+)
+
+/** Judul lagu yang mau dimasukkan antrean, atau null jika bukan perintah antrean. */
+internal fun queueQuery(text: String): String? {
+    for (p in queuePatterns) {
+        val q = p.find(text)?.groupValues?.get(1)?.trim() ?: continue
+        val clean = q.split(" ").filter { it !in setOf("dong", "ya", "lagu", "song", "the") }.joinToString(" ")
+        if (clean.isNotEmpty()) return clean
+    }
+    return null
+}
+
+internal fun CommandHandler.queueSong(query: String): Reply {
+    if (!ScreenControl.available) return needAccessibility()
+    val fg = ScreenControl.foregroundPackage()
+    val app = musicApps.values.distinct().firstNotNullOfOrNull { resolve(it)?.takeIf { a -> a.pkg == fg } }
+        ?: defaultMusicApp() ?: return Reply(t("I couldn't find a music app, sir.", "Aplikasi musiknya gak ketemu."))
+    val inFront = fg == app.pkg
+    if (!inFront) {
+        val open = context.packageManager.getLaunchIntentForPackage(app.pkg)
+        if (open == null || !start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
+    }
+    val indo = Lang.indo
+    main.postDelayed({
+        ScreenControl.searchInApp(query) { ok ->
+            if (!ok) {
+                sayLater(if (indo) "Kolom cari di ${app.name} gak ketemu." else "I couldn't find the search box in ${app.name}, sir.", indo)
+                return@searchInApp
+            }
+            main.postDelayed({
+                ScreenControl.queueResult(query) { hit ->
+                    FirchBus.log(if (hit != null) "Antrean: $query ($hit)" else "Antrean gagal: $query")
+                    sayLater(
+                        when {
+                            hit == null -> if (indo) "Maaf, aku gak nemu tombol antrean untuk $query." else "Sorry sir, I couldn't add $query to the queue."
+                            else -> if (indo) "Oke, $query diputar setelah lagu ini." else "Done, $query will play next."
+                        }, indo
+                    )
+                    // Kembali dari pencarian ke pemutar.
+                    if (hit != null) main.postDelayed({ FirchAccessibility.instance?.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK) }, 600)
+                }
+            }, 3000)
+        }
+    }, if (inFront) 300L else 2500L)
+    return Reply(t("Adding $query to the queue.", "Aku masukkan $query ke antrean."))
+}
