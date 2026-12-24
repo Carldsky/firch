@@ -112,7 +112,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     /** Kembali mendengarkan perintah jika masih dalam 1 menit itu; jika tidak, tunggu "Hello Firch". */
     private fun resume() {
-        if (inWindow() && !audio.isMusicActive) {
+        if (inWindow()) {
             continuing = true
             listen(Mode.COMMAND)
         } else listen(Mode.WAKE)
@@ -632,6 +632,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private fun onWake(heard: String, rest: String) {
         FirchBus.log("Terdengar: $heard")
         commandRetries = 0
+        // Sejak dipanggil, Firch mendengarkan semua perintah sampai kamu diam 1 menit.
+        windowUntil = SystemClock.elapsedRealtime() + windowMs
         if (rest.split(" ").count { it.length > 1 } >= 2) {
             // "Hello Firch, buka YouTube" dalam satu kalimat: langsung kerjakan.
             onCommand(listOf(rest))
@@ -645,8 +647,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         continuing = false
         if (texts.isEmpty()) {
             when {
-                // Masih dalam jendela percakapan: tetap dengarkan.
-                wasContinuing && inWindow() && !audio.isMusicActive -> {
+                // Belum 1 menit kamu diam: tetap dengarkan (pertanyaan Firch, mis. "mau kirim apa?", tetap menunggu).
+                inWindow() -> {
                     continuing = true
                     listen(Mode.COMMAND)
                 }
@@ -661,6 +663,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
+        // Kamu bicara: hitungan 1 menit diulang (kecuali saat musik diputar, supaya lirik lagu tidak membuatnya terus menyala).
+        if (!audio.isMusicActive) windowUntil = SystemClock.elapsedRealtime() + windowMs
         val next = followUp
         followUp = null
         if (next != null) {
@@ -738,6 +742,10 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         say(reply.speech) {
             when {
                 reply.stop -> stopSelf()
+                reply.endConversation -> {
+                    windowUntil = 0L
+                    listen(Mode.WAKE)
+                }
                 keepTalking -> continueConversation()
                 else -> listen(Mode.WAKE)
             }
@@ -746,10 +754,6 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     /** Tetap mendengarkan sebentar untuk perintah berikutnya, kecuali musik sedang diputar. */
     private fun continueConversation() {
-        if (audio.isMusicActive) {
-            listen(Mode.WAKE)
-            return
-        }
         continuing = true
         commandRetries = 1
         windowUntil = SystemClock.elapsedRealtime() + windowMs

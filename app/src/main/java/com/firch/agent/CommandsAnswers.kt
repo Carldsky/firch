@@ -22,7 +22,7 @@ internal fun CommandHandler.wiki(topic: String): Reply {
         if (s == null) sayLater(t("Sorry sir, I couldn't find anything about $topic.", "Maaf, aku gak nemu info soal $topic."))
         else sayLater(s.text, indo = s.indo)
     }.start()
-    return Reply(t("Let me check.", "Sebentar, aku cari."), endConversation = true)
+    return Reply(t("Let me check.", "Sebentar, aku cari."))
 }
 
 // ---- Ulangi / yang tadi ----
