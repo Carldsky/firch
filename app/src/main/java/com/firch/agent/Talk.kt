@@ -101,6 +101,12 @@ object Talk {
         listOf("Sama-sama, bos.", "Kapan aja.", "Dengan senang hati.", "Senang bisa bantu.", "Santai aja.")
     )
 
+    /** Dipanggil lagi saat Firch masih mendengarkan. */
+    fun stillHere() = pick(
+        listOf("Yes, sir?", "I'm listening.", "Yes?", "Right here, sir."),
+        listOf("Ya?", "Aku dengerin.", "Iya, bos?", "Di sini.")
+    )
+
     fun isThatAll() = pick(
         listOf("That's all, sir?", "Anything else, sir?", "Is that all, sir?"),
         listOf("Udah itu aja?", "Ada lagi?", "Itu aja, bos?")

@@ -720,6 +720,23 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
+        // Dipanggil lagi ("Firch" / "Hello Firch") saat masih mendengarkan: jawab, lalu tetap mendengarkan.
+        if (followUp == null) {
+            val called = texts.firstNotNullOfOrNull { WakeWord.detect(it) }
+            if (called != null) {
+                askedDone = false
+                windowUntil = SystemClock.elapsedRealtime() + windowMs
+                if (called.split(" ").count { it.length > 1 } == 0) {
+                    FirchBus.log("Dipanggil lagi")
+                    say(Talk.stillHere()) { continuing = true; listen(Mode.COMMAND) }
+                    return
+                }
+                // "Firch, buka youtube": kerjakan bagian setelah nama.
+                continuing = wasContinuing
+                onCommand(listOf(called))
+                return
+            }
+        }
         // Jawaban atas "That's all, sir?": "ya/udah" = selesai, "belum/no" = lanjut; perintah lain langsung dikerjakan.
         if (askedDone) {
             askedDone = false

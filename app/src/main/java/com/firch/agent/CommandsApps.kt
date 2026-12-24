@@ -92,7 +92,11 @@ internal fun levenshtein(a: String, b: String): Int {
 
 internal val closeVerbs = setOf("tutup", "close", "exit", "quit", "keluar", "keluarkan", "tutupkan", "keluar dari")
 
-private val thisApp = setOf("", "ini", "itu", "this", "it", "that", "aplikasi ini", "app ini", "yang ini", "sekarang", "dari sini")
+private val thisApp = setOf(
+    "", "ini", "itu", "this", "it", "that", "aplikasi ini", "app ini", "yang ini", "sekarang", "dari sini", "lagi", "aja",
+    "saja", "aplikasinya", "apknya", "apk nya", "appnya", "nya", "yang tadi", "tadi", "it now", "it down", "that app",
+    "the app", "this app", "it please", "itu lagi", "aja deh"
+)
 
 /**
  * "tutup youtube", "close whatsapp", "tutup aplikasi ini", "keluar".
@@ -109,7 +113,10 @@ internal fun CommandHandler.closeApp(rest: List<String>): Reply {
     }
     val name = cleanAppName(words.joinToString(" "))
     val app: Pair<String, String> = if (name in thisApp) {
-        val pkg = ScreenControl.foregroundPackage() ?: lastAppPkg
+        // "buka youtube" lalu "close it": yang ditutup aplikasi yang baru dibuka Firch.
+        val recent = lastAppPkg?.takeIf { System.currentTimeMillis() - lastAppAt < 10 * 60_000L }
+        val front = ScreenControl.foregroundPackage()?.takeIf { it != context.packageName && it != "com.android.systemui" }
+        val pkg = recent ?: front
             ?: return followUp(t("Which app should I close, sir?", "Mau tutup aplikasi apa?")) { ans -> closeApp(ans.split(" ")) }
         val label = runCatching {
             context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(pkg, 0)).toString()
