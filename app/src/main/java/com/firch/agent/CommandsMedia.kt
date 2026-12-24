@@ -183,22 +183,92 @@ internal fun CommandHandler.webSearch(query: String): Reply {
  */
 internal fun CommandHandler.ensurePlaying(query: String?, force: Boolean = false) {
     val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    main.postDelayed({
-        // force: lagu baru dicari, tekan hasilnya walau lagu lain masih berbunyi.
-        if ((am.isMusicActive && !force) || needsUnlock()) return@postDelayed
-        // Hasil yang cocok dengan judul dulu (paling tepat), lalu tombol Play/Shuffle.
-        val tapped = ScreenControl.available && (
-            (query != null && ScreenControl.clickResult(query) != null) ||
-                listOf("Play", "Putar", "Shuffle", "Acak", "Play all", "Putar semua", "Shuffle play").any { ScreenControl.click(it) != null }
-            )
-        FirchBus.log(if (tapped) "Musik belum mulai: menekan Play" else "Musik belum mulai: tombol media Play")
-        main.postDelayed({
-            if (!am.isMusicActive && !(force && tapped)) {
-                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
-                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
-            }
-        }, if (tapped) 2500L else 0L)
-    }, if (force) 3000L else 4000L)
+    if (query != null) { lastSongQuery = query; lastSongAt = System.currentTimeMillis() }
+    val playButtons = listOf("Play", "Putar", "Shuffle", "Acak", "Play all", "Putar semua", "Shuffle play", "Mainkan")
+    fun pressPlayButton() = playButtons.firstNotNullOfOrNull { ScreenControl.click(it) }
+    fun mediaPlay() {
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+    }
+    // Dicoba beberapa kali dan dicek apakah lagunya benar-benar berbunyi:
+    // tekan pertama bisa saja hanya mengenai saran pencarian, bukan lagunya.
+    fun attempt(round: Int) {
+        if (!FirchService.running || needsUnlock()) return
+        // force + percobaan pertama: lagu lain yang masih berbunyi tidak dihitung, kecuali judulnya cocok.
+        if (playingOk(am, query, strict = force && round == 0)) {
+            if (round > 0) FirchBus.log("Musik sudah berbunyi")
+            return
+        }
+        if (round >= 3 || !ScreenControl.available) {
+            mediaPlay()
+            FirchBus.log("Musik belum mulai: tombol media Play")
+            main.postDelayed({
+                if (FirchService.running && !am.isMusicActive && query != null) sayLater(
+                    t("I found $query but it won't start. Please tap the song, sir.", "$query sudah ketemu tapi belum mau diputar. Tolong tekan lagunya ya.")
+                )
+            }, 2500)
+            return
+        }
+        val hit = when (round) {
+            0 -> query?.let { ScreenControl.clickResult(it) } ?: pressPlayButton()
+            1 -> query?.let { ScreenControl.clickResult(it) } ?: ScreenControl.clickNth(1) ?: pressPlayButton()
+            else -> pressPlayButton() ?: ScreenControl.clickNth(1)
+        }
+        FirchBus.log("Musik belum mulai (coba ${round + 1}): " + (hit?.let { "menekan \"${it.take(30)}\"" } ?: "tidak ada yang bisa ditekan"))
+        main.postDelayed({ attempt(round + 1) }, if (hit != null) 2500L else 800L)
+    }
+    main.postDelayed({ attempt(0) }, if (force) 3000L else 4000L)
+}
+
+/** Lagu terakhir yang dicari Firch, untuk "start the music" sesudahnya. */
+private var lastSongQuery: String? = null
+private var lastSongAt = 0L
+
+/** Musik berbunyi (dan, jika judulnya terlihat, cocok dengan [query]). [strict]: judul wajib terlihat dan cocok. */
+private fun CommandHandler.playingOk(am: AudioManager, query: String?, strict: Boolean): Boolean {
+    if (!am.isMusicActive) return false
+    if (query == null) return !strict
+    val title = playingTitle() ?: return !strict
+    val t = title.lowercase()
+    val words = query.lowercase().split(" ").filter { it.length > 2 }
+    return words.isEmpty() || words.count { t.contains(it) } * 2 >= words.size
+}
+
+/** Judul + penyanyi lagu yang sedang diputar (butuh akses notifikasi), atau null. */
+internal fun CommandHandler.playingTitle(): String? {
+    if (!WhatsappListener.isEnabled(context)) return null
+    val msm = context.getSystemService(android.media.session.MediaSessionManager::class.java) ?: return null
+    val s = runCatching { msm.getActiveSessions(android.content.ComponentName(context, WhatsappListener::class.java)) }
+        .getOrNull().orEmpty()
+        .firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: return null
+    val m = s.metadata ?: return null
+    val title = m.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: return null
+    return title + " " + (m.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+}
+
+internal val startMusicKeys = arrayOf(
+    "start the music", "start music", "start musik", "start the song", "star the music", "start musiknya", "start lagunya",
+    "play the music", "play it", "play now", "play the song", "mulai musik", "mulai musiknya", "mulai lagu", "mulai lagunya",
+    "mulai putar", "putar sekarang", "putar musiknya", "putar lagunya", "lanjut musik", "lanjutin musik", "lanjutin lagu",
+    "nyalain musik", "nyalakan musik", "nyalain lagu", "nyalakan lagu", "musiknya mulai", "kok gak diputar", "kok ga diputar",
+    "belum diputar", "belum muter", "gak muter", "ga muter", "not playing", "it s not playing"
+)
+
+/** "start the music": lagu yang baru dicari belum berbunyi → tekan lagunya; selain itu tombol media Play. */
+internal fun CommandHandler.startMusic(): Reply {
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    val recent = lastSongQuery?.takeIf { System.currentTimeMillis() - lastSongAt < 10 * 60_000L }
+    if (ScreenControl.available && !am.isMusicActive) {
+        val q = recent
+        val hit = q?.let { ScreenControl.clickResult(it) } ?: listOf("Play", "Putar", "Shuffle", "Acak", "Putar semua", "Play all")
+            .firstNotNullOfOrNull { ScreenControl.click(it) }
+        if (hit != null) {
+            FirchBus.log("Mulai musik: menekan \"${hit.take(30)}\"")
+            ensurePlaying(q)
+            return Reply(t("Starting it now, sir.", "Oke, kuputar sekarang."))
+        }
+    }
+    return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Playing.", "Diputar."))
 }
 
 // ---- "Lagu apa ini?" ----

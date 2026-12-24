@@ -380,6 +380,8 @@ class CommandHandler(internal val context: Context) {
             has("tanggal", "hari apa", "what day", "date") -> date()
             has("baterai", "battery", "batre") -> battery()
             has("volume", "suara") && volumeDirection(words) != 0 -> volume(volumeDirection(words) > 0)
+            // "start the music", "mulai lagunya", "kok gak diputar": putar lagu yang barusan dicari.
+            words.size <= 5 && has(*startMusicKeys) -> startMusic()
             // "putar lagu tulus di spotify", "play shape of you" (bukan "putar video kucing di youtube")
             words.first() in playVerbs && !(has("youtube") && !has("music", "musik")) -> playMusic(text)
             has("youtube") -> youtube(text)
