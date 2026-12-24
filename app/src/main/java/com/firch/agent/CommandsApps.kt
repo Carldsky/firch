@@ -27,6 +27,9 @@ internal fun CommandHandler.launch(app: Pair<String, String>): Reply {
     val intent = context.packageManager.getLaunchIntentForPackage(app.second)
         ?: return Reply(t("I couldn't open ${app.first}, sir.", "${app.first} gak bisa dibuka."))
     if (app.second == "com.whatsapp") whatsappOpenedAt = System.currentTimeMillis()
+    lastAppPkg = app.second
+    lastAppName = app.first
+    lastAppAt = System.currentTimeMillis()
     return if (start(intent)) Reply(t("Opening ${app.first}.", "Membuka ${app.first}."))
     else Reply(t("I couldn't open ${app.first}, sir.", "${app.first} gak bisa dibuka."))
 }

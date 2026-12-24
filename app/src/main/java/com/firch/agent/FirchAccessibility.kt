@@ -29,7 +29,8 @@ class FirchAccessibility : AccessibilityService() {
 
         /** Layanan yang sedang berjalan, untuk perintah sistem ("kunci HP", "screenshot"). */
         @Volatile
-        private var instance: FirchAccessibility? = null
+        internal var instance: FirchAccessibility? = null
+            private set
 
         /** Menjalankan aksi sistem (GLOBAL_ACTION_…); false jika layanan belum aktif. */
         fun global(action: Int): Boolean = instance?.performGlobalAction(action) ?: false
@@ -60,6 +61,8 @@ class FirchAccessibility : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (SystemClock.elapsedRealtime() > armedUntil) return
         val root = rootInActiveWindow ?: return
+        // Tombol otomatis hanya untuk WhatsApp, supaya "Send" di aplikasi lain tidak ikut tertekan.
+        if (root.packageName?.toString() != "com.whatsapp") return
         val button = findButton(root, labels.getValue(target)) ?: return
         if (button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
             armedUntil = 0L

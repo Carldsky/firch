@@ -261,7 +261,7 @@ class MainActivity : Activity() {
             @Suppress("BatteryLife")
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         }
-        waAutoRow = row("📞", "Telepon & kirim WA otomatis", "Aksesibilitas: \"Firch: telepon WA otomatis\"") {
+        waAutoRow = row("📞", "Kendali aplikasi & WA otomatis", "Aksesibilitas: \"Firch: telepon WA otomatis\" (klik, scroll, ketik, kunci HP)") {
             toast("Pilih \"Firch: telepon WA otomatis\" lalu aktifkan")
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
@@ -307,6 +307,10 @@ class MainActivity : Activity() {
     private fun examplesCard() = card("Coba bilang").apply {
         val examples = listOf(
             "Firch, buka WhatsApp",
+            "Buka YouTube lalu cari lagu Tulus",
+            "Klik subscribe / scroll ke bawah",
+            "Ketik halo, lalu tekan kirim",
+            "Baca layar",
             "Telpon sayang di WA",
             "Buka chat sayang",
             "Kirim pesan aku kangen (ke chat yang terbuka)",

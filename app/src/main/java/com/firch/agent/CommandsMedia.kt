@@ -88,6 +88,10 @@ internal fun CommandHandler.mediaKey(code: Int, done: String): Reply {
 internal fun CommandHandler.webSearch(query: String): Reply {
     remember { s -> webSearch(s) }
     if (query.isBlank()) return followUp(t("What should I search for, sir?", "Mau cari apa?")) { ans -> webSearch(ans) }
+    // Aplikasi baru saja dibuka Firch dan masih di depan: cari di dalam aplikasi itu, bukan di Google.
+    val pkg = lastAppPkg?.takeIf { System.currentTimeMillis() - lastAppAt < 3 * 60_000L }
+    if (pkg == "com.google.android.youtube") return youtube("cari $query di youtube")
+    if (pkg != null && ScreenControl.available && ScreenControl.foregroundPackage() == pkg) return searchInApp(query, lastAppName)
     val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
     val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)))
     return ask(t("Search Google for $query?", "Cari $query di Google?")) {

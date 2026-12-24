@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Hanya WhatsApp: Firch tidak bisa melihat aplikasi lain. -->
+<!-- Semua aplikasi, supaya Firch bisa "klik …", "scroll", "ketik …" di aplikasi mana pun.
+     Firch hanya bertindak saat kamu memerintah; isi layar tidak disimpan. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:packageNames="com.whatsapp"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows"
     android:notificationTimeout="100"
     android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
     android:description="@string/accessibility_description" />

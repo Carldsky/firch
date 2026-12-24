@@ -52,6 +52,15 @@ class CommandHandler(internal val context: Context) {
     /** Aplikasi yang tertunda karena HP terkunci; dibuka setelah kunci dibuka. */
     internal var deferred: Intent? = null
 
+    /** true jika perintah terakhir membuka aplikasi (langkah berikutnya perlu menunggu aplikasinya siap). */
+    internal var launched = false
+    internal val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Aplikasi yang terakhir dibuka Firch: "cari kucing" sesudahnya mencari di aplikasi itu. */
+    internal var lastAppPkg: String? = null
+    internal var lastAppName = ""
+    internal var lastAppAt = 0L
+
     /** Orang yang chat-nya baru dibuka/dikirimi: "kirim pesan aku kangen" tanpa menyebut nama lagi. */
     internal var activeContact: Contacts.Contact? = null
     internal var activeAt = 0L
@@ -166,13 +175,21 @@ class CommandHandler(internal val context: Context) {
 
         val routine = Routines.match(context, text)
         val system = systemCommand(text)
+        val steps = splitSteps(text)
         return when {
+            // "buka youtube lalu cari kucing": beberapa perintah sekaligus.
+            steps.size > 1 -> sequence(steps)
             // Rutinitas buatanmu ("mode tidur") didahulukan, supaya namanya bebas dipilih.
             routine != null -> routine(routine)
             // "kunci hp", "screenshot", "kembali", "home"
             system != null -> runSystem(system)
             // "Firch, di mana kamu?" / "find my phone": HP berbunyi keras dan senter berkedip.
             has(*findPhoneKeys) || text in setOf("di mana", "dimana") -> findPhone()
+            // Mengoperasikan aplikasi yang sedang terbuka.
+            words.first() in clickVerbs && words.size > 1 -> screenClick(words)
+            words.first() in typeVerbs && words.size > 1 -> screenType(words)
+            has(*readScreenKeys) -> screenRead()
+            words.any { it in scrollWords } && scrollDirection(words) != null -> screenScroll(words)!!
             // "ingatkan aku minum obat jam 8", "remind me to call mom in 10 minutes", "pengingat apa saja?"
             words.any { it in remindWords } -> reminder(text)
             // "jangan ganggu sejam", "don't disturb me until 5", "boleh ganggu lagi"
@@ -274,6 +291,7 @@ class CommandHandler(internal val context: Context) {
             deferred = intent
         } else {
             context.startActivity(intent)
+            launched = true
         }
         true
     } catch (e: ActivityNotFoundException) {

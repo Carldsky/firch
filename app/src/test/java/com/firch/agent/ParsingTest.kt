@@ -109,6 +109,26 @@ class ParsingTest {
         assertNull(systemCommand("buka notifikasi wa"))
     }
 
+    @Test fun chainedCommands() {
+        assertEquals(listOf("buka youtube", "cari kucing"), splitSteps("buka youtube lalu cari kucing"))
+        assertEquals(listOf("open spotify", "play tulus"), splitSteps("open spotify and then play tulus"))
+        assertEquals(listOf("buka wa", "buka chat sayang", "ketik halo"), splitSteps("buka wa terus buka chat sayang habis itu ketik halo"))
+        assertEquals(1, splitSteps("buka youtube").size)
+        // Isi pesan dan pengingat tidak dipecah.
+        assertEquals(1, splitSteps("kirim pesan ke sayang aku makan dulu terus tidur").size)
+        assertEquals(1, splitSteps("ingatkan aku mandi lalu makan jam 7").size)
+    }
+
+    @Test fun screenCommands() {
+        assertEquals("subscribe", clickTarget("klik tombol subscribe dong".split(" ")))
+        assertEquals("kirim", clickTarget("tekan kirim".split(" ")))
+        assertEquals(ScreenControl.Direction.DOWN, scrollDirection("scroll ke bawah".split(" ")))
+        assertEquals(ScreenControl.Direction.UP, scrollDirection("scroll up".split(" ")))
+        assertEquals(ScreenControl.Direction.LEFT, scrollDirection("geser ke kiri".split(" ")))
+        assertEquals(ScreenControl.Direction.DOWN, scrollDirection("scroll".split(" ")))
+        assertNull(scrollDirection("geser".split(" ")))
+    }
+
     @Test fun contactNamesIgnoreEmoji() {
         assertEquals("sayang", Contacts.normalize("Sayang❤️"))
     }
