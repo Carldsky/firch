@@ -27,7 +27,8 @@ object Slang {
         "watsap" to "whatsapp", "wasap" to "whatsapp", "wasapp" to "whatsapp", "whatsap" to "whatsapp", "wassap" to "whatsapp",
         "yutub" to "youtube", "yutube" to "youtube", "youtub" to "youtube", "spotifai" to "spotify", "spotipy" to "spotify",
         "instagrem" to "instagram", "insta" to "instagram", "tiktok" to "tiktok", "tik" to "tik", "senternya" to "senter",
-        "flashlightnya" to "flashlight"
+        "flashlightnya" to "flashlight",
+        "ytmusic" to "youtube music", "ytmusik" to "youtube music", "ytm" to "youtube music", "youtubemusic" to "youtube music"
     )
 
     private val ones = mapOf(

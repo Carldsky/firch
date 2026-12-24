@@ -40,6 +40,7 @@ internal val musicApps = linkedMapOf(
     "spotify" to MusicApp("Spotify", "com.spotify.music"),
     "youtube music" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
     "yt music" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
+    "youtube musik" to MusicApp("YouTube Music", "com.google.android.apps.youtube.music"),
     "joox" to MusicApp("JOOX", "com.tencent.ibg.joox"),
     "resso" to MusicApp("Resso", "com.moonvideo.android.resso"),
     "apple music" to MusicApp("Apple Music", "com.apple.android.music"),
@@ -55,9 +56,17 @@ internal fun CommandHandler.playMusic(text: String): Reply {
         .split(" ").filter { it.isNotEmpty() }
         .dropWhile { it in playVerbs || it in songWords }
         .dropLastWhile { it in trailingWords }
+        .dropWhile { it in trailingWords }
         .joinToString(" ")
     remember { s -> playMusic("play $s" + (named?.let { " on ${it.key}" } ?: "")) }
-    if (query.isEmpty()) return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
+    if (query.isEmpty()) {
+        // "play music on youtube music": buka aplikasinya lalu mulai putar.
+        val app = named?.value?.takeIf { installed(it.pkg) } ?: return mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY, t("Resuming.", "Dilanjutkan."))
+        val open = context.packageManager.getLaunchIntentForPackage(app.pkg) ?: return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
+        if (!start(open)) return Reply(t("I couldn't open ${app.name}, sir.", "${app.name} gak bisa dibuka."))
+        ensurePlaying(null)
+        return Reply(t("Playing music on ${app.name}.", "Memutar musik di ${app.name}."))
+    }
 
     val app = when {
         named != null && installed(named.value.pkg) -> named.value
@@ -72,7 +81,10 @@ internal fun CommandHandler.playMusic(text: String): Reply {
 
     val where = app?.let { t(" on ${it.name}", " di ${it.name}") } ?: ""
     return ask(t("Play $query$where?", "Putar $query$where?")) {
-        if (start(intent)) Reply(t("Playing $query$where.", "Memutar $query$where."))
+        if (start(intent)) {
+            ensurePlaying(query)
+            Reply(t("Playing $query$where.", "Memutar $query$where."))
+        }
         else Reply(t("I couldn't play music, sir.", "Musiknya gak bisa diputar."))
     }
 }
@@ -98,4 +110,26 @@ internal fun CommandHandler.webSearch(query: String): Reply {
         if (start(search) || start(web)) Reply(t("Searching for $query.", "Mencari $query."))
         else Reply(t("I couldn't open a browser, sir.", "Browser-nya gak bisa dibuka."))
     }
+}
+
+/**
+ * Beberapa aplikasi (mis. YouTube Music) hanya menampilkan hasil pencarian tanpa memutar.
+ * Jika setelah beberapa detik belum ada musik: tekan tombol "Play" / hasil teratas, lalu tombol media Play.
+ */
+internal fun CommandHandler.ensurePlaying(query: String?) {
+    val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    main.postDelayed({
+        if (am.isMusicActive || needsUnlock()) return@postDelayed
+        val tapped = ScreenControl.available && (
+            listOf("Play", "Putar", "Shuffle", "Acak", "Play all", "Putar semua").any { ScreenControl.click(it) != null } ||
+                (query != null && ScreenControl.click(query) != null)
+            )
+        FirchBus.log(if (tapped) "Musik belum mulai: menekan Play" else "Musik belum mulai: tombol media Play")
+        main.postDelayed({
+            if (!am.isMusicActive) {
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY))
+                am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY))
+            }
+        }, if (tapped) 2500L else 0L)
+    }, 4000L)
 }

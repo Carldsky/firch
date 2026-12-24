@@ -11,6 +11,7 @@ class AnswersTest {
     fun slangAndNumbers() {
         assertEquals("nyalakan senter", Slang.apply("nyalain senter"))
         assertEquals("buka whatsapp", Slang.apply("bukak wasap"))
+        assertEquals("play music on youtube music", Slang.apply("play music on ytmusic"))
         assertEquals("ingatkan aku 10 menit lagi", Slang.apply("ingetin aku sepuluh menit lagi"))
         assertEquals("alarm jam 7:30", Slang.apply("alarm jam setengah delapan"))
         assertEquals("alarm jam 8:30", Slang.apply("alarm jam delapan tiga puluh"))
