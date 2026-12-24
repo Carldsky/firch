@@ -109,8 +109,18 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
 
     /** Batas waktu percakapan berlanjut; selama itu Firch terus mendengarkan tanpa "Hello Firch". */
     private var windowUntil = 0L
-    private var askedAgain = false
-    private val windowMs = 8_000L
+    /** Setelah "Hello Firch", Firch tetap mendengarkan 1 menit sejak perintah terakhir. */
+    private val windowMs = 60_000L
+
+    private fun inWindow() = SystemClock.elapsedRealtime() < windowUntil
+
+    /** Kembali mendengarkan perintah jika masih dalam 1 menit itu; jika tidak, tunggu "Hello Firch". */
+    private fun resume() {
+        if (inWindow() && !audio.isMusicActive) {
+            continuing = true
+            listen(Mode.COMMAND)
+        } else listen(Mode.WAKE)
+    }
 
     /** Pesan WhatsApp masuk (pengirim, isi) yang belum dibacakan. */
     private val announcements = ArrayDeque<Pair<String, String>>()
@@ -192,7 +202,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             val text = intent.getStringExtra(EXTRA_TEXT)
             if (!text.isNullOrBlank()) {
                 pendingAfterSpeech.clear()
-                say(text, intent.getBooleanExtra(EXTRA_INDO, Lang.indo)) { listen(Mode.WAKE) }
+                say(text, intent.getBooleanExtra(EXTRA_INDO, Lang.indo)) { resume() }
             }
         }
         if (intent?.action == ACTION_ANNOUNCE_CALL && mode != Mode.IDLE && !callPrompt) {
@@ -498,7 +508,10 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             when (newMode) {
                 Mode.WAKE -> "Menunggu \"Hello Firch\""
                 Mode.CONFIRM -> "Menunggu jawaban ya / tidak"
-                else -> "Mendengarkan perintah"
+                else -> if (continuing) {
+                    val left = ((windowUntil - SystemClock.elapsedRealtime()) / 1000).coerceAtLeast(0)
+                    "Masih mendengarkan tanpa \"Hello Firch\" ($left dtk)"
+                } else "Mendengarkan perintah"
             }
         )
         // Menunggu panggilan secara offline: tanpa Google, tanpa bunyi bip.
@@ -511,7 +524,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             }
         }
         offline?.stop()
-        if (newMode == Mode.WAKE) muteBeep() else unmuteBeep()
+        // Saat masih dalam 1 menit itu, bunyi bip juga diredam supaya tidak berbunyi terus.
+        if (newMode == Mode.WAKE || (newMode == Mode.COMMAND && continuing)) muteBeep() else unmuteBeep()
 
         val r = recognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(listener)
@@ -636,7 +650,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         if (texts.isEmpty()) {
             when {
                 // Masih dalam jendela percakapan: tetap dengarkan.
-                wasContinuing && SystemClock.elapsedRealtime() < windowUntil -> {
+                wasContinuing && inWindow() && !audio.isMusicActive -> {
                     continuing = true
                     listen(Mode.COMMAND)
                 }
@@ -645,7 +659,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                 commandRetries++ < 1 -> listen(Mode.COMMAND)
                 followUp != null -> {
                     followUp = null
-                    say(Talk.neverMind()) { listen(Mode.WAKE) }
+                    say(Talk.neverMind()) { resume() }
                 }
                 else -> say(Talk.goodbye()) { listen(Mode.WAKE) }
             }
@@ -668,16 +682,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             aiTalking = false
             when {
                 reply.understood || !wasContinuing -> respond(reply)
-                // Tidak paham saat percakapan berlanjut: minta ulang sekali, lalu diam.
-                !askedAgain -> {
-                    askedAgain = true
-                    say(Talk.sayAgain()) {
-                        continuing = true
-                        windowUntil = SystemClock.elapsedRealtime() + windowMs
-                        listen(Mode.COMMAND)
-                    }
-                }
-                else -> listen(Mode.WAKE)
+                // Tidak paham saat masih mendengarkan (mungkin obrolan orang lain / TV): diam saja, tetap mendengarkan.
+                else -> resume()
             }
         }
     }
@@ -749,7 +755,6 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             return
         }
         continuing = true
-        askedAgain = false
         commandRetries = 1
         windowUntil = SystemClock.elapsedRealtime() + windowMs
         listen(Mode.COMMAND)
@@ -805,7 +810,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
                     listen(Mode.WAKE)
                     return
                 }
-                say(Talk.wontDoIt()) { listen(Mode.WAKE) }
+                say(Talk.wontDoIt()) { resume() }
             }
         }
     }
