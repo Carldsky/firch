@@ -26,6 +26,10 @@ class ParsingTest {
         assertTrue(WakeWord.isNameOnly("firch"))
         assertTrue(WakeWord.isNameOnly("first"))
         assertFalse(WakeWord.isNameOnly("first thing"))
+        assertTrue(WakeWord.isCallout("Hello, are you there?"))
+        assertTrue(WakeWord.isCallout("yo"))
+        assertTrue(WakeWord.isCallout("kamu masih di sana"))
+        assertFalse(WakeWord.isCallout("halo sayang apa kabar"))
     }
 
     // ---- Ya / tidak ----

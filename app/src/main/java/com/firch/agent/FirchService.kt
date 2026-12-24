@@ -739,6 +739,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         // Dipanggil lagi ("Firch" / "Hello Firch") saat masih mendengarkan: jawab, lalu tetap mendengarkan.
         if (followUp == null) {
             val called = texts.firstNotNullOfOrNull { WakeWord.detect(it) }
+                ?: if (WakeWord.isCallout(texts.first())) "" else null
             if (called != null) {
                 askedDone = false
                 windowUntil = SystemClock.elapsedRealtime() + windowMs

@@ -25,6 +25,19 @@ object WakeWord {
         return words.size == 1 && (words[0] in strongNames || words[0] in weakNames)
     }
 
+    /** Panggilan biasa saat Firch sudah mendengarkan: "halo", "are you there", "yo", "masih di sana?" (seluruh kalimat). */
+    private val callouts = setOf(
+        "halo", "hallo", "hello", "helo", "hai", "hi", "hey", "hei", "yo", "yoo", "oi", "oy", "woi", "woy", "bro", "bos", "boss",
+        "sir", "ping", "tes", "test", "testing", "permisi", "excuse me", "are you there", "you there", "r u there",
+        "are you still there", "still there", "are you listening", "you listening", "can you hear me", "do you hear me",
+        "hello are you there", "hey are you there", "kamu di sana", "kamu disana", "masih di sana", "masih disana",
+        "kamu masih di sana", "kamu masih disana", "masih dengar", "masih denger", "kamu dengar", "kamu denger",
+        "dengar gak", "denger gak", "denger nggak", "dengar nggak", "kamu dengar aku", "kamu denger aku", "halo halo",
+        "hello hello", "hey hey", "yo yo", "p", "pe", "woi firch", "oke", "ok", "okay"
+    )
+
+    fun isCallout(text: String): Boolean = normalize(text).removeSuffix(" sir").trim() in callouts
+
     fun normalize(text: String): String =
         text.lowercase().replace(Regex("[^\\p{L}\\p{N}:. ]"), " ").replace(Regex("\\s+"), " ").trim()
 
