@@ -358,8 +358,8 @@ runCatching { audio.unregisterAudioDeviceCallback(deviceCallback) }
     // ---- Suara masuk (pengenalan suara) ----
 
     /** Sedang telepon biasa / telepon WA / HP berdering: Firch tidak boleh mendengarkan atau bicara. */
-    private fun inCall() = !callPrompt && audio.mode == AudioManager.MODE_IN_CALL ||
-        audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE
+    private fun inCall() = !callPrompt && (audio.mode == AudioManager.MODE_IN_CALL ||
+        audio.mode == AudioManager.MODE_IN_COMMUNICATION || audio.mode == AudioManager.MODE_RINGTONE)
 
     private var pausedForCall = false
     private var sleeping = false
