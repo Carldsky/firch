@@ -98,7 +98,7 @@ class NicknamesActivity : Activity() {
         row.addView(action("Ubah", Ui.ACCENT) { showForm(entry) })
         row.addView(action("Hapus", Ui.DANGER) {
             run {
-                AlertDialog.Builder(this@NicknamesActivity)
+                AlertDialog.Builder(this@NicknamesActivity, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setMessage("Hapus nama panggilan \"${entry.nickname}\"?")
                     .setPositiveButton("Hapus") { _, _ ->
                         contacts.removeNickname(entry.nickname)
@@ -127,7 +127,7 @@ class NicknamesActivity : Activity() {
             addView(nickField)
             addView(nameField)
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (entry == null) "Tambah nama panggilan" else "Ubah nama panggilan")
             .setView(form)
             .setPositiveButton("Simpan") { _, _ ->
@@ -135,7 +135,7 @@ class NicknamesActivity : Activity() {
                 val contact = contacts.findByName(nameField.text.toString())
                 when {
                     nick.isEmpty() -> toast("Nama panggilan masih kosong")
-                    contact == null -> AlertDialog.Builder(this)
+                    contact == null -> AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                         .setTitle("Kontak \"${nameField.text}\" tidak ditemukan")
                         .setMessage(
                             contacts.diagnose(nameField.text.toString()) + ".\n\n" +

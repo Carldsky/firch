@@ -74,7 +74,7 @@ class RoutinesActivity : Activity() {
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             c.addView(action("Ubah", Ui.ACCENT) { showForm(r) })
             c.addView(action("Hapus", Ui.DANGER) {
-                AlertDialog.Builder(this)
+                AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setMessage("Hapus rutinitas \"${r.name}\"?")
                     .setPositiveButton("Hapus") { _, _ ->
                         Routines.remove(this, r.name)
@@ -105,7 +105,7 @@ class RoutinesActivity : Activity() {
             addView(nameField)
             addView(stepsField)
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle(if (existing == null) "Buat rutinitas" else "Ubah rutinitas")
             .setView(form)
             .setPositiveButton("Simpan") { _, _ ->
