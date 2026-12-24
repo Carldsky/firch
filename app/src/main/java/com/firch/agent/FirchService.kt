@@ -847,7 +847,12 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         // HP terkunci: nyalakan layar dan minta sidik jari, aplikasinya dibuka setelah itu.
         reply.afterUnlock?.let { UnlockActivity.launch(this, it, reply.speechAfterUnlock) }
         val keepTalking = !reply.stop && !reply.endConversation && reply.afterUnlock == null
-        say(reply.speech) {
+        // Jawaban dibumbui sesuai konteks (jam, aplikasi, diulang, terburu-buru) supaya tidak kaku.
+        val speech = if (reply.understood && !reply.aiChat && reply.missed == null && reply.afterUnlock == null)
+            Flavor.liven(commands.lastCommand ?: "", reply.speech, Lang.indo,
+                java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), System.currentTimeMillis())
+        else reply.speech
+        say(speech) {
             when {
                 reply.stop -> stopSelf()
                 reply.endConversation -> {
