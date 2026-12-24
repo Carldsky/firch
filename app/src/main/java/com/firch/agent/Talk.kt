@@ -200,6 +200,26 @@ object Talk {
         }
     }
 
+    /** Tidak paham: tawarkan cari di Google. */
+    fun offerSearch() = pick(
+        listOf("That one's not in my toolkit yet, sir. Want me to Google it?", "Not something I can do myself, sir. Shall I look it up?",
+            "Hmm, I can't do that one directly. Want me to search it for you?", "I'm drawing a blank, sir. Google it?",
+            "Out of my league for now, sir. Should I search the web?"),
+        listOf("Yang itu belum bisa kulakukan. Mau kucarikan di Google?", "Hmm, aku belum bisa. Cari di Google aja?")
+    )
+
+    fun searching(q: String) = pick(
+        listOf("Here's what Google says about $q.", "Searching for $q, sir.", "Let's see what the internet thinks about $q.", "Looking it up, sir."),
+        listOf("Kucarikan $q.", "Ini hasil pencarian $q.")
+    )
+
+    /** Lagu sudah benar-benar berbunyi. [song] = judul + penyanyi. */
+    fun nowPlaying(song: String) = pick(
+        listOf("There you go, sir. Now playing $song.", "Got it playing, sir. $song.", "And we're live. $song.",
+            "Music's on, sir. $song.", "Now playing $song. Enjoy, sir."),
+        listOf("Sudah diputar: $song.", "Lagunya jalan: $song.")
+    )
+
     fun didntCatch() = pick(
         listOf("Sorry sir, I didn't catch that.", "Sorry, I missed that, sir.", "I couldn't hear that clearly, sir.", "That didn't come through, sir."),
         listOf("Maaf, aku gak dengar jelas.", "Maaf, kurang jelas.")

@@ -127,6 +127,9 @@ class CommandHandler(internal val context: Context) {
         }
         lastMiss = Miss(Phrases.simplify(texts.first()), null, System.currentTimeMillis(), rejected = false)
         Misses.add(context, Phrases.simplify(texts.first()))
+        // Pelayan yang baik tidak langsung menyerah: kalimat yang cukup panjang ditawarkan untuk dicari di Google.
+        val q = Phrases.simplify(texts.first())
+        if (q.split(" ").size >= 3) return Reply(Talk.offerSearch(), pending = { googleIt(q) }, understood = false)
         return Reply(Talk.dontKnow(), understood = false)
     }
 

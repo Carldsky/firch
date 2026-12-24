@@ -163,6 +163,14 @@ internal fun CommandHandler.mediaKey(code: Int, done: String): Reply {
     return Reply(done)
 }
 
+/** Langsung cari di Google (sudah ditanyakan sebelumnya). */
+internal fun CommandHandler.googleIt(query: String): Reply {
+    val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
+    val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query)))
+    return if (start(search) || start(web)) Reply(Talk.searching(query))
+    else Reply(t("I couldn't open a browser, sir.", "Browser-nya gak bisa dibuka."))
+}
+
 internal fun CommandHandler.webSearch(query: String): Reply {
     remember { s -> webSearch(s) }
     if (query.isBlank()) return followUp(t("What should I search for, sir?", "Mau cari apa?")) { ans -> webSearch(ans) }
@@ -198,6 +206,8 @@ internal fun CommandHandler.ensurePlaying(query: String?, force: Boolean = false
         // force + percobaan pertama: lagu lain yang masih berbunyi tidak dihitung, kecuali judulnya cocok.
         if (playingOk(am, query, strict = force && round == 0)) {
             if (round > 0) FirchBus.log("Musik sudah berbunyi")
+            // Seperti pelayan: lapor kalau lagunya sudah jalan (hanya kalau tadi harus dicari/ditekan dulu).
+            if (query != null && (force || round > 0)) playingTitle()?.let { sayLater(Talk.nowPlaying(it.trim())) }
             return
         }
         if (round >= 3 || !ScreenControl.available) {

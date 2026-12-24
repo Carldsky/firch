@@ -49,6 +49,12 @@ object Flavor {
             (hour >= 23 || hour <= 3) && rnd.nextInt(5) == 0 ->
                 listOf(tr("Don't stay up too late, sir.", "Jangan begadang kelamaan ya."), tr("It's getting late, sir.", "Udah malam lho, bos.")).any1()
             streak == 6 -> tr("Busy day, sir?", "Lagi sibuk ya, bos?")
+            streak == 10 -> tr("You're keeping me busy today, sir. I like it.", "Hari ini aku sibuk banget, bos. Seru.")
+            app != null && rnd.nextInt(6) == 0 -> listOf(
+                tr("Easy.", "Gampang."), tr("Piece of cake, sir.", "Kecil, bos."), tr("As always, sir.", "Seperti biasa."),
+                tr("Anything for you, sir.", "Apa sih yang nggak."), tr("Another job well done, if I may say so.", "Beres lagi, bos."),
+                tr("Smooth.", "Mulus.")
+            ).any1()
             else -> null
         }
         if (tail != null) out = "$out $tail"
