@@ -127,8 +127,9 @@ internal fun CommandHandler.openChat(nameWords: List<String>): Reply {
 internal fun CommandHandler.openChatWith(contact: Contacts.Contact): Reply {
     val who = contact.spokenName
     val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact) ?: return Reply(notOnWhatsapp(who))
-    return ask(t("Open your chat with $who?", "Buka chat $who?")) {
-        if (!start(contacts.whatsappChatIntent(number))) return@ask Reply(cantOpenWhatsapp())
+    // Membuka chat langsung dikerjakan; yang mengirim pesan tetap ditanya dulu.
+    return run {
+        if (!start(contacts.whatsappChatIntent(number))) return@run Reply(cantOpenWhatsapp())
         setActive(contact)
         // Langsung tanya isi pesannya; perintah lain ("buka youtube") tetap dijalankan sebagai perintah.
         followUp(t("Your chat with $who is open. What should I send?", "Chat $who sudah terbuka. Mau kirim apa?")) { ans ->
