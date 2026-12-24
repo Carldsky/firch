@@ -151,7 +151,10 @@ class CommandHandler(internal val context: Context) {
         lastAskText = said
         lastAskAt = System.currentTimeMillis()
         FirchBus.log("Dipahami (belajar): $target")
-        if (sure) {
+        // Ingatan yang hasilnya cuma membuka aplikasi: langsung dibuka, tanpa "Did you mean…?".
+        val opensApp = target.split(" ").firstOrNull() in openVerbs
+        if (opensApp && !sure) Learned.confirm(context, used)
+        if (sure || opensApp) {
             deferred = null
             return finish(handle(target) ?: return Reply(Talk.dontKnow(), understood = false))
         }
@@ -385,7 +388,8 @@ class CommandHandler(internal val context: Context) {
             words.any { it in openVerbs } -> openApp(words.drop(words.indexOfFirst { it in openVerbs } + 1).joinToString(" "))
             words.first() in setOf("cari", "search", "google", "carikan") -> webSearch(words.drop(1).joinToString(" "))
             // Kata "buka" kadang tidak tertangkap ("my whatsapp"): buka jika namanya jelas cocok.
-            else -> findApp(text, strict = true)?.let { app -> ask(t("Open ${app.first}?", "Buka ${app.first}?")) { launch(app) } }
+            // Membuka aplikasi tidak perlu ditanya "ya/tidak".
+            else -> findApp(text, strict = true)?.let { app -> launch(app) }
                 // "siapa itu bj habibie", "what is photosynthesis": dicari di Wikipedia.
                 ?: Wiki.topic(text)?.let { wiki(it) }
         }
