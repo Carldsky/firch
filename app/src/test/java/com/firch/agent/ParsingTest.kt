@@ -129,6 +129,29 @@ class ParsingTest {
         assertNull(scrollDirection("geser".split(" ")))
     }
 
+    @Test fun learnsTheWordThatChanged() {
+        assertEquals("ayangku" to "sayang", Learned.diffAlias("telpon ayangku di wa", "telpon sayang di wa"))
+        assertEquals("wasap bisnis" to "whatsapp business", Learned.diffAlias("buka wasap bisnis", "buka whatsapp business"))
+        // Kalimat yang sama sekali berbeda: tidak ada potongan kata yang dipelajari.
+        assertNull(Learned.diffAlias("matiin lampu hp", "nyalakan senter"))
+        // Bedanya hanya kata sambung: tidak dipelajari.
+        assertNull(Learned.diffAlias("telpon di mama", "telpon ke mama"))
+    }
+
+    @Test fun onlyRelatedRepairsAreLearned() {
+        assertTrue(Learned.related("buka wasap", "buka whatsapp"))
+        assertTrue(Learned.related("telpon ayangku", "telpon sayang"))
+        assertFalse(Learned.related("nanti kita makan di luar", "buka youtube"))
+    }
+
+    @Test fun appliesLearnedWords() {
+        val (text, used) = Learned.applyAliases("kirim pesan ke ayangku halo", mapOf("ayangku" to "sayang"))
+        assertEquals("kirim pesan ke sayang halo", text)
+        assertEquals(listOf("ayangku"), used)
+        // Hanya kata utuh: "ayangkuu" tidak ikut diganti.
+        assertTrue(Learned.applyAliases("telpon ayangkuu", mapOf("ayangku" to "sayang")).second.isEmpty())
+    }
+
     @Test fun contactNamesIgnoreEmoji() {
         assertEquals("sayang", Contacts.normalize("Sayang❤️"))
     }

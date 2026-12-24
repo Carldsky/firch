@@ -69,6 +69,7 @@ class MainActivity : Activity() {
     private lateinit var quietRow: Ui.Row
     private lateinit var updateRow: Ui.Row
     private lateinit var offlineRow: Ui.Row
+    private lateinit var learnedRow: Ui.Row
     private var offlineProgress: String? = null
     private var pulse: ValueAnimator? = null
     private var chatExpanded = false
@@ -285,6 +286,8 @@ class MainActivity : Activity() {
         addView(row("⚡", "Rutinitas", "Satu kalimat, banyak aksi: \"mode tidur\", \"aku berangkat\", …") {
             startActivity(Intent(this@MainActivity, RoutinesActivity::class.java))
         }.view)
+        learnedRow = row("🧠", "Yang dipelajari Firch", "") { showLearned() }
+        addView(learnedRow.view)
         announceRow = row("🔔", "Pesan WA yang dibacakan", "", trailing = "Ganti") { chooseAnnounceMode() }
         addView(announceRow.view)
         quietRow = row("🌙", "Jangan ganggu", "", trailing = "") {
@@ -415,6 +418,11 @@ class MainActivity : Activity() {
         quietRow.subtitle.visibility = View.VISIBLE
         quietRow.trailing.text = if (quiet) "ON" else "OFF"
         quietRow.trailing.setTextColor(if (quiet) Ui.WARN else Ui.MUTED)
+
+        val learned = Learned.phrases(this).size + Learned.aliases(this).size
+        learnedRow.subtitle.text = if (learned == 0) "Belum ada. Firch belajar sendiri saat kamu memperbaiki perintah"
+        else "$learned kata/kalimat · ketuk untuk melihat atau menghapus"
+        learnedRow.subtitle.visibility = View.VISIBLE
 
         val offOn = OfflineWake.enabled(this)
         offlineRow.subtitle.text = offlineProgress ?: when {
@@ -579,6 +587,41 @@ class MainActivity : Activity() {
             else -> SimpleDateFormat("EEE, d MMM", Locale("id", "ID")).format(Date(at))
         }
         return "$day, ${clock(at)}"
+    }
+
+    // ---- Yang dipelajari ----
+
+    private fun showLearned() {
+        val items = Learned.phrases(this).values.map { true to it } + Learned.aliases(this).values.map { false to it }
+        if (items.isEmpty()) {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Yang dipelajari Firch")
+                .setMessage(
+                    "Belum ada.\n\nCaranya otomatis: kalau Firch gagal paham lalu kamu mengulang dengan kata lain " +
+                        "(atau bilang \"bukan, maksudku …\"), Firch mengingatnya. Lain kali Firch bertanya \"Did you mean …?\" " +
+                        "dulu; jawab \"ya\" supaya Firch yakin, \"tidak\" supaya dilupakan."
+                )
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        val labels = items.map { (phrase, e) ->
+            "\"${e.from}\" → \"${e.to}\"" + (if (phrase) "" else "  (kata)") + if (e.sure) "  ✓" else "  · belum yakin"
+        }.toTypedArray()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Yang dipelajari Firch (ketuk untuk menghapus)")
+            .setItems(labels) { _, which ->
+                val (phrase, e) = items[which]
+                Learned.remove(this, phrase, e.from)
+                toast("Dilupakan: \"${e.from}\"")
+                render()
+            }
+            .setNeutralButton("Hapus semua") { _, _ ->
+                Learned.clear(this)
+                render()
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     // ---- Deteksi offline ----

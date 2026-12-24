@@ -18,7 +18,7 @@ internal fun CommandHandler.openApp(name: String): Reply {
             .sortedBy { (label, _) -> score(label.lowercase().replace(" ", ""), wanted) }
             .take(3).joinToString(", ") { it.first }
         FirchBus.log("Aplikasi \"${cleanAppName(name)}\" tidak ditemukan. Paling mirip: $similar")
-        return Reply(t("I couldn't find an app called ${cleanAppName(name)}, sir.", "Aplikasi ${cleanAppName(name)} gak ketemu."))
+        return Reply(t("I couldn't find an app called ${cleanAppName(name)}, sir.", "Aplikasi ${cleanAppName(name)} gak ketemu."), missed = cleanAppName(name))
     }
     return ask(t("Open ${app.first}?", "Buka ${app.first}?")) { launch(app) }
 }

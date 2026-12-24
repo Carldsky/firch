@@ -675,6 +675,8 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         val action = pendingAction ?: return listen(Mode.WAKE)
         if (texts.isNotEmpty()) FirchBus.log("Jawaban: ${texts.first()}")
         val answer = texts.firstNotNullOfOrNull { YesNo.parse(it) }
+        // Ditolak: Firch mencatatnya supaya bisa belajar dari koreksimu (bukan untuk pertanyaan telepon).
+        if (answer == false && declineAction == null) commands.rejected()
         // "Bukan, instagram" / "no, I mean mama": batalkan dan kerjakan koreksinya.
         if (answer == false && !callPrompt && texts.first().trim().split(" ").size >= 2) {
             val fixed = commands.execute(texts)

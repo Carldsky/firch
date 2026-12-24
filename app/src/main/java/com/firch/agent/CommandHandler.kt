@@ -38,7 +38,9 @@ data class Reply(
     /** true = percakapan selesai ("that's all"), kembali menunggu "Hello Firch". */
     val endConversation: Boolean = false,
     val afterUnlock: Intent? = null,
-    val speechAfterUnlock: String = ""
+    val speechAfterUnlock: String = "",
+    /** Diisi jika yang dicari tidak ketemu (nama kontak/aplikasi/tombol): bahan Firch belajar dari perbaikanmu. */
+    val missed: String? = null
 )
 
 /**
@@ -71,18 +73,126 @@ class CommandHandler(internal val context: Context) {
         if (texts.isEmpty()) return Reply(Talk.didntCatch())
         // Jawab dalam bahasa yang kamu pakai.
         Lang.follow(texts.first())
+        usedLearned = emptyList()
+        correctedWith = null
+        correctedCommand = null
+
+        // 1. Kalimat yang pernah dipelajari utuh ("matiin lampu hp" → "matikan senter").
+        val phrases = Learned.phrases(context)
+        for (text in texts) {
+            val key = Phrases.simplify(text)
+            val e = phrases[key] ?: continue
+            return learnedReply(key, listOf(true to key), e.to, e.sure)
+        }
+
+        var result: Reply? = null
+        var said = ""
         for (text in texts) {
             deferred = null
-            return finish(handle(text) ?: continue)
+            result = handle(text) ?: continue
+            said = Phrases.simplify(text)
+            break
         }
+        // 2. Tidak paham / tidak ketemu: coba potongan kata yang dipelajari ("ayangku" → "sayang").
+        if (result == null || result.missed != null) {
+            val aliases = Learned.aliases(context)
+            if (aliases.isNotEmpty()) for (text in texts) {
+                val key = Phrases.simplify(text)
+                val (rewritten, used) = Learned.applyAliases(key, aliases.mapValues { it.value.to })
+                if (used.isEmpty() || rewritten == key) continue
+                return learnedReply(key, used.map { false to it }, rewritten, used.all { aliases.getValue(it).sure })
+            }
+        }
+        if (result != null) return noteResult(said, finish(result))
+
         // Tidak cocok dengan perintah apa pun, tapi baru saja ada perintah: anggap ini lanjutannya
         // (mis. Firch salah dengar "wa" lalu kamu bilang "whatsapp").
         val guess = Phrases.simplify(texts.first())
         if (guess.split(" ").size <= 3) recentRedo()?.let { fn ->
             deferred = null
-            fn(guess)?.let { return finish(it) }
+            fn(guess)?.let { return noteResult(guess, finish(it)) }
         }
+        lastMiss = Miss(Phrases.simplify(texts.first()), null, System.currentTimeMillis(), rejected = false)
         return Reply(Talk.dontKnow(), understood = false)
+    }
+
+    // ---- Belajar otomatis dari perbaikanmu ----
+
+    /** Kalimat yang barusan gagal (tidak paham / tidak ketemu / jawabannya kamu tolak). */
+    private data class Miss(val text: String, val subject: String?, val at: Long, val rejected: Boolean)
+
+    private var lastMiss: Miss? = null
+    private var pendingLearn: Pair<String, String>? = null
+    private var lastAskText: String? = null
+    private var lastAskAt = 0L
+    /** Ingatan yang dipakai untuk perintah ini; ditolak → dikurangi/dilupakan. */
+    private var usedLearned: List<Pair<Boolean, String>> = emptyList()
+    internal var correctedWith: String? = null
+    internal var correctedCommand: String? = null
+    private val learnWindowMs = 45_000L
+
+    /** Memakai yang dipelajari: yang sudah yakin langsung dikerjakan, yang belum yakin ditanyakan dulu. */
+    private fun learnedReply(said: String, used: List<Pair<Boolean, String>>, target: String, sure: Boolean): Reply {
+        usedLearned = used
+        lastAskText = said
+        lastAskAt = System.currentTimeMillis()
+        FirchBus.log("Dipahami (belajar): $target")
+        if (sure) {
+            deferred = null
+            return finish(handle(target) ?: return Reply(Talk.dontKnow(), understood = false))
+        }
+        return ask(t("Did you mean \"$target\"?", "Maksudnya \"$target\"?")) {
+            Learned.confirm(context, used)
+            usedLearned = emptyList()
+            val r = handle(target) ?: Reply(Talk.dontKnow(), understood = false)
+            // Sudah dibenarkan sekali; pertanyaan "ya/tidak" perintahnya tidak diulang.
+            r.pending?.invoke() ?: r
+        }
+    }
+
+    /** Mencatat hasil perintah: gagal → diingat; berhasil setelah gagal → dipelajari. */
+    private fun noteResult(said: String, reply: Reply): Reply {
+        val now = System.currentTimeMillis()
+        if (reply.missed != null) {
+            lastMiss = Miss(said, reply.missed.ifEmpty { null }, now, rejected = false)
+            return reply
+        }
+        if (!reply.understood) return reply
+        if (reply.pending != null) {
+            lastAskText = said
+            lastAskAt = now
+        }
+        val miss = lastMiss?.takeIf { now - it.at < learnWindowMs && it.text != said }
+        lastMiss = null
+        if (miss != null) {
+            val target = when {
+                correctedCommand != null -> correctedCommand
+                // "telpon ayangku" (tidak ketemu) → "maksudku sayang": ganti bagian yang tidak ketemu.
+                correctedWith != null && miss.subject != null && miss.text.contains(miss.subject) ->
+                    miss.text.replace(miss.subject, correctedWith!!)
+                correctedWith != null -> null
+                // Jawaban yang kamu tolak hanya dipelajari dari koreksi ("bukan, …"), bukan perintah berikutnya.
+                miss.rejected -> null
+                // Perbaikan biasanya masih mirip ("buka wasap" → "buka whatsapp"); yang tidak mirip mungkin obrolan lain.
+                Learned.related(miss.text, said) -> said
+                else -> null
+            }
+            if (target != null && target != miss.text) {
+                if (reply.pending != null) pendingLearn = miss.text to target
+                else Learned.learn(context, miss.text, target)
+            }
+        }
+        return reply
+    }
+
+    /** Kamu menjawab "tidak": ingatan yang dipakai dikurangi, dan kalimatnya ditandai salah paham. */
+    fun rejected() {
+        if (usedLearned.isNotEmpty()) Learned.reject(context, usedLearned)
+        usedLearned = emptyList()
+        pendingLearn = null
+        val now = System.currentTimeMillis()
+        lastMiss = lastAskText?.takeIf { now - lastAskAt < 30_000L }?.let { Miss(it, null, now, rejected = true) }
+        lastAskText = null
     }
 
     // ---- Ingatan singkat: koreksi perintah sebelumnya ----
@@ -119,8 +229,12 @@ class CommandHandler(internal val context: Context) {
         if (rest.isEmpty()) return followUp(t("What did you mean, sir?", "Maksudnya apa?")) { ans -> fn(ans) }
         // Koreksi berisi perintah lengkap ("bukan, telpon mama"): kerjakan perintah itu.
         val verbs = openVerbs + callVerbs + messageStarts + playVerbs + setOf("cari", "search", "alarm")
-        if (rest.first() in verbs) return handle(rest.joinToString(" "))
+        if (rest.first() in verbs) {
+            correctedCommand = rest.joinToString(" ")
+            return handle(rest.joinToString(" "))
+        }
         FirchBus.log("Koreksi: ${rest.joinToString(" ")}")
+        correctedWith = rest.joinToString(" ")
         return fn(rest.joinToString(" "))
     }
 
@@ -151,7 +265,12 @@ class CommandHandler(internal val context: Context) {
     /** Menjalankan aksi yang sudah disetujui ("ya"). */
     fun confirm(action: () -> Reply): Reply {
         deferred = null
-        return finish(action())
+        val r = action()
+        // Perintah yang menggantikan kalimat gagal berhasil dijalankan: pelajari.
+        pendingLearn?.let { (from, to) -> if (r.missed == null && r.understood) Learned.learn(context, from, to) }
+        pendingLearn = null
+        lastAskText = null
+        return finish(r)
     }
 
     internal fun finish(reply: Reply): Reply {

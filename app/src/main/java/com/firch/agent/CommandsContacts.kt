@@ -46,7 +46,7 @@ internal fun CommandHandler.call(words: List<String>): Reply {
     if (!contacts.hasPermission) return noContactsPermission()
     val contact = contacts.find(name) ?: run {
         FirchBus.log("Kontak \"$name\" tidak ditemukan. " + contacts.diagnose(name))
-        return Reply(notFound(name))
+        return Reply(notFound(name), missed = name)
     }
     // Nomor biasa jika ada; jika tidak, nomor dari data WhatsApp kontak itu.
     val number = contact.numbers.firstOrNull() ?: contacts.whatsappNumber(contact)
@@ -119,7 +119,7 @@ internal fun CommandHandler.openChat(nameWords: List<String>): Reply {
     remember { s -> openChat(s.split(" ")) }
     val contact = contacts.find(name) ?: run {
         FirchBus.log("Kontak \"$name\" tidak ditemukan. " + contacts.diagnose(name))
-        return Reply(notFound(name))
+        return Reply(notFound(name), missed = name)
     }
     return openChatWith(contact)
 }
@@ -162,7 +162,7 @@ internal fun CommandHandler.sendMessage(words: List<String>): Reply {
         ?: run {
             FirchBus.log("Kontak \"${rest.first()}\" tidak ditemukan. " + contacts.diagnose(rest.first()))
             remember { s -> sendMessage(listOf("text") + s.split(" ") + rest.drop(1)) }
-            return Reply(notFound(rest.first()))
+            return Reply(notFound(rest.first()), missed = rest.first())
         }
     val (contact, _, nameWords) = best
     remember { s -> sendMessage(listOf("text") + s.split(" ") + rest.drop(nameWords)) }
@@ -171,7 +171,7 @@ internal fun CommandHandler.sendMessage(words: List<String>): Reply {
 
 /** Membalas pesan WhatsApp yang baru dibacakan: tanya isi balasannya. */
 fun CommandHandler.replyTo(senderName: String): Reply {
-    val contact = contacts.find(senderName) ?: return Reply(notFound(senderName))
+    val contact = contacts.find(senderName) ?: return Reply(notFound(senderName), missed = senderName)
     setActive(contact)
     return followUp(whatToSay(contact.spokenName)) { ans -> confirmMessage(contact, ans.split(" ")) }
 }

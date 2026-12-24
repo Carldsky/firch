@@ -44,7 +44,7 @@ internal fun CommandHandler.screenClick(words: List<String>): Reply {
     if (target.isEmpty()) return followUp(t("What should I tap, sir?", "Mau klik apa?")) { ans -> screenClick(listOf("klik") + ans.split(" ")) }
     if (!ScreenControl.available) return needAccessibility()
     remember { s -> screenClick(listOf("klik") + s.split(" ")) }
-    val name = ScreenControl.click(target) ?: return Reply(t("I can't find $target on the screen, sir.", "$target gak ada di layar."))
+    val name = ScreenControl.click(target) ?: return Reply(t("I can't find $target on the screen, sir.", "$target gak ada di layar."), missed = target)
     return Reply(t("Tapped ${name.take(30)}.", "Sudah klik ${name.take(30)}."))
 }
 
