@@ -250,6 +250,7 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         mode = Mode.IDLE
         main.removeCallbacksAndMessages(null)
         Thread { Brain.unload() }.start()
+        releaseDuck()
         unmuteBeep()
         recognizer?.destroy()
         recognizer = null
@@ -485,8 +486,31 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
     private var offline: OfflineWake.Listener? = null
     private var modeListener: Any? = null
 
+    // Selama kamu memberi perintah, musik/video lain dikecilkan supaya suaramu lebih jelas terdengar.
+    private var focus: android.media.AudioFocusRequest? = null
+
+    private fun duckOthers() {
+        if (focus != null || inCall()) return
+        val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener { }
+            .build()
+        if (runCatching { audio.requestAudioFocus(req) }.getOrNull() == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) focus = req
+    }
+
+    private fun releaseDuck() {
+        focus?.let { runCatching { audio.abandonAudioFocusRequest(it) } }
+        focus = null
+    }
+
     private fun listen(newMode: Mode) {
         if (!running || thinking) return
+        if (newMode == Mode.WAKE) releaseDuck() else duckOthers()
         if (inCall()) {
             // Tunggu sampai telepon selesai, lalu kembali menunggu panggilan "Firch".
             recognizer?.cancel()
@@ -543,7 +567,14 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             if (!useDeviceLanguage) putExtra(RecognizerIntent.EXTRA_LANGUAGE, LANGUAGE)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, newMode == Mode.WAKE)
+            // Teks yang sedang terdengar ditampilkan langsung di aplikasi.
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            if (newMode != Mode.WAKE) {
+                // Jeda sebentar di tengah kalimat ("kirim pesan ke sayang … aku kangen") tidak langsung memotong.
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2000L)
+            }
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             if (Build.VERSION.SDK_INT >= 33) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, biasing)
             if (Build.VERSION.SDK_INT >= 34 && languageSwitch && newMode != Mode.WAKE && !useDeviceLanguage) {
@@ -580,9 +611,13 @@ class FirchService : Service(), TextToSpeech.OnInitListener {
         override fun onEvent(eventType: Int, params: Bundle?) {}
 
         override fun onPartialResults(partialResults: Bundle?) {
+            val texts = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
+            if (mode == Mode.COMMAND || mode == Mode.CONFIRM) {
+                texts.firstOrNull()?.takeIf { it.isNotBlank() }?.let { FirchBus.setStatus("Mendengar: $it…") }
+                return
+            }
             // Bereaksi cepat begitu "Hello Firch" terdengar, tanpa menunggu kalimat selesai.
             if (mode != Mode.WAKE) return
-            val texts = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: return
             if (texts.any { WakeWord.detect(it, final = false) == "" }) {
                 recognizer?.cancel()
                 onWake(texts.first(), "")
